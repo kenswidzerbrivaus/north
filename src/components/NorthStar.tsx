@@ -36,7 +36,7 @@ export function NorthStar({
       <div
         className="hud-frame north-star north-star-card"
         data-star-id={star.id}
-        style={{ ['--ns' as string]: star.color || '#6ee7ff' }}
+        style={{ ['--ns' as string]: star.color || '#2c4a3c' }}
       >
         <button
           type="button"
@@ -74,7 +74,7 @@ export function NorthStar({
   }
 
   return (
-    <section className="hud-frame north-star" style={{ ['--ns' as string]: star?.color || '#6ee7ff' }}>
+    <section className="hud-frame north-star" style={{ ['--ns' as string]: star?.color || '#2c4a3c' }}>
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <p className="board-label">North star // Long-term goal</p>
         <div className="row">

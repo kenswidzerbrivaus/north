@@ -180,8 +180,11 @@ export function Today({ go }: { go: (r: Route) => void }) {
       <header className="board-head hud-frame">
         <div>
           <p className="sepho-sys">
-            SEPHO // {gcal.connected ? 'CAL.LINKED' : 'CAL.LOCAL'} // {closed ? 'DAY.CLOSED' : highIq ? 'HIGH-IQ' : 'OPS'} //{' '}
-            {timer.running ? 'FOCUS.LIVE' : 'FOCUS.STANDBY'}
+            {gcal.connected ? 'Calendar linked' : 'Local calendar'}
+            {' · '}
+            {closed ? 'Day closed' : highIq ? 'High-IQ window' : 'Open'}
+            {' · '}
+            {timer.running ? 'Focusing' : 'Focus idle'}
           </p>
           <div className="board-head-main">
             <span className="today-num">{date.getDate()}</span>
@@ -194,7 +197,7 @@ export function Today({ go }: { go: (r: Route) => void }) {
         <div className="board-readouts">
           <DayClock compact />
           <button className="today-focus hud-frame" onClick={() => go('focus')}>
-            <span className="kicker">{timer.running ? 'Reactor' : 'Focus'}</span>
+            <span className="kicker">{timer.running ? 'Focusing' : 'Focus'}</span>
             <b>{formatRemain(timer.remaining)}</b>
           </button>
         </div>

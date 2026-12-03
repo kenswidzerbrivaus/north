@@ -107,7 +107,7 @@ export function TravisHud() {
       </button>
       {open ? (
         <div className="travis-panel hud-frame">
-          <p className="board-label">Sepho // Online</p>
+          <p className="board-label">Sepho</p>
           {heard ? <p className="muted">You: {heard}</p> : null}
           <p className="board-brief">{busy ? 'Working…' : line || 'Online. Type a command.'}</p>
           <form

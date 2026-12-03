@@ -458,7 +458,7 @@ export function nextEventColor(used: string[], colors: string[] = PALETTE) {
   return colors[counts.findIndex((n) => n === min)] ?? colors[0] ?? '#4285f4'
 }
 
-export const STAR_PALETTE = ['#6ee7ff', '#ffb347', '#ff6ad5', '#7dffb3', '#9ecbff', '#ff8a6b', '#f5d76e', '#c4a0ff']
+export const STAR_PALETTE = ['#2c4a3c', '#b4451a', '#1e3a5f', '#b8922a', '#6b3f5b', '#3d6b70', '#8b4b2b', '#4a5568']
 
 export function nextStarColor(used: string[]) {
   const taken = new Set(used.map((c) => c.toLowerCase()))

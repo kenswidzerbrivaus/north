@@ -68,15 +68,10 @@ function Gate() {
   useEffect(() => {
     const root = document.documentElement
     const meta = document.querySelector('meta[name="theme-color"]')
-    if (auth.authed) {
-      root.classList.add('sepho')
-      root.dataset.theme = 'dark'
-      meta?.setAttribute('content', '#05080e')
-    } else {
-      root.classList.remove('sepho')
-      root.dataset.theme = theme
-      meta?.setAttribute('content', theme === 'dark' ? '#12100e' : '#efe8db')
-    }
+    if (auth.authed) root.classList.add('sepho')
+    else root.classList.remove('sepho')
+    root.dataset.theme = theme
+    meta?.setAttribute('content', theme === 'dark' ? '#12100e' : '#efe8db')
     return () => root.classList.remove('sepho')
   }, [auth.authed, theme])
 
@@ -307,7 +302,6 @@ function Shell() {
 
   return (
     <div className="shell" data-route={route} data-sidebar={collapsed ? 'in' : 'out'}>
-      <div className="sepho-scan" aria-hidden />
       <aside className="sidebar">
         <div className="sidebar-top">
           <a className="brand" href="#/today" title="Sepho">
@@ -316,7 +310,7 @@ function Shell() {
             </svg>
             <div>
               <h1>Sepho</h1>
-              <small>Systems online</small>
+              <small>Command day</small>
             </div>
           </a>
           <button
@@ -345,7 +339,7 @@ function Shell() {
           ))}
         </nav>
         <div className="sidebar-foot">
-          {route !== 'today' ? <DayClock /> : null}
+          {route !== 'today' ? <DayClock compact /> : null}
           <button className="search-btn" onClick={() => setCmd(true)} title="Search">
             <Icon name="search" size={16} />
             <span className="nav-label">Search</span>
