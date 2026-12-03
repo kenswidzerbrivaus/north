@@ -1,3 +1,4 @@
+import { hhmmFromMinutes } from './cal-gap'
 import { minutesOf } from './dates'
 import { currentMilestone } from './project-engine'
 import { uid } from './id'
@@ -29,6 +30,7 @@ export function normalizeDayPlans(raw: unknown): DayPlan[] {
         id: typeof m.id === 'string' && m.id ? m.id : uid(),
         title,
         taskId: typeof m.taskId === 'string' ? m.taskId : undefined,
+        eventId: typeof m.eventId === 'string' ? m.eventId : undefined,
         done: Boolean(m.done),
       })
       if (moves.length >= MAX_MOVES) break
@@ -36,6 +38,7 @@ export function normalizeDayPlans(raw: unknown): DayPlan[] {
     out.push({
       date,
       mission: typeof p.mission === 'string' ? p.mission : '',
+      obstacle: typeof p.obstacle === 'string' ? p.obstacle : undefined,
       moves,
       shutdownAt: typeof p.shutdownAt === 'string' ? p.shutdownAt : undefined,
     })
@@ -59,6 +62,7 @@ export function mergeDayPlans(local: DayPlan[] | undefined, remote: DayPlan[] | 
     map.set(p.date, {
       date: keep.date,
       mission: keep.mission.trim() ? keep.mission : other.mission,
+      obstacle: (keep.obstacle ?? '').trim() ? keep.obstacle : other.obstacle,
       moves: keep.moves.length ? keep.moves : other.moves,
       shutdownAt: keep.shutdownAt || other.shutdownAt,
     })
@@ -104,6 +108,59 @@ export function nextBlock(events: CalEvent[], clockMin: number) {
 
 export function firstOpenMove(plan: DayPlan) {
   return plan.moves.find((m) => !m.done)
+}
+
+function ceil5(mins: number) {
+  return Math.ceil(Math.max(0, mins) / 5) * 5
+}
+
+function timedBlocks(events: CalEvent[]) {
+  return events
+    .filter((e) => !e.allDay && e.start)
+    .map((e) => {
+      const start = minutesOf(e.start!)
+      const end = e.end ? minutesOf(e.end) : start + 30
+      return { start, end: Math.max(end, start + 5) }
+    })
+    .sort((a, b) => a.start - b.start)
+}
+
+/** Next open clock slot after now. Duration shortens to fit the next meeting. */
+export function nextFreeSlot(events: CalEvent[], clockMin: number, duration = 60) {
+  const blocks = timedBlocks(events)
+  let cursor = ceil5(clockMin)
+  for (const b of blocks) {
+    if (b.start <= cursor && b.end > cursor) cursor = ceil5(b.end)
+  }
+  for (const b of blocks) {
+    if (b.end <= cursor) continue
+    if (b.start > cursor) {
+      const gap = b.start - cursor
+      if (gap >= 25) {
+        const end = Math.min(cursor + duration, b.start)
+        return { start: hhmmFromMinutes(cursor), end: hhmmFromMinutes(end), startMin: cursor, endMin: end }
+      }
+    }
+    cursor = Math.max(cursor, ceil5(b.end))
+  }
+  const end = Math.min(24 * 60 - 5, Math.max(cursor + 25, cursor + duration))
+  return { start: hhmmFromMinutes(cursor), end: hhmmFromMinutes(end), startMin: cursor, endMin: end }
+}
+
+export function eventForMove(move: DayMove, events: CalEvent[]) {
+  if (move.eventId) {
+    const hit = events.find((e) => e.id === move.eventId)
+    if (hit) return hit
+  }
+  const title = move.title.trim().toLowerCase()
+  if (!title) return undefined
+  const timed = events.filter((e) => !e.allDay && e.start && e.title.trim().toLowerCase() === title)
+  if (timed.length === 1) return timed[0]
+  return undefined
+}
+
+export function unscheduledMoves(plan: DayPlan, events: CalEvent[]) {
+  return plan.moves.filter((m) => !m.done && !eventForMove(m, events))
 }
 
 export function suggestedMoves(state: State, date: string): string[] {

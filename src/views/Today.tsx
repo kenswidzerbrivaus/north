@@ -5,13 +5,16 @@ import { Check } from '../components/ui'
 import { hhmmFromMinutes, roundDown5, stashCalGap } from '../lib/cal-gap'
 import {
   currentBlock,
+  eventForMove,
   firstOpenMove,
   isHighIqWindow,
   isWeekCloseDay,
   MAX_MOVES,
   nextBlock,
+  nextFreeSlot,
   planFor,
   suggestedMoves,
+  unscheduledMoves,
 } from '../lib/day-plan'
 import { formatTime, localDay, minutesOf, parseISO, shiftISO, toISO, todayISO } from '../lib/dates'
 import { uid } from '../lib/id'
@@ -51,7 +54,7 @@ function blockRemain(endMin: number, clockMin: number) {
 }
 
 export function Today({ go }: { go: (r: Route) => void }) {
-  const { state, updateTask, setHabitCount, addTask, resolveDecision, resolveWaiting, upsertDayPlan, upsertJournal } =
+  const { state, updateTask, setHabitCount, addTask, addEvent, resolveDecision, resolveWaiting, upsertDayPlan, upsertJournal } =
     useStore()
   const [cont, setCont] = useState<string | null>(null)
   const [quick, setQuick] = useState('')
@@ -184,6 +187,39 @@ export function Today({ go }: { go: (r: Route) => void }) {
     savePlan({ moves: suggestedMoves(state, today).map((title) => ({ id: uid(), title, done: false })) })
   }
 
+  const timedToday = events.filter((e) => e.start && !e.allDay)
+  const openMoves = plan.moves.filter((m) => !m.done)
+  const finishedMoves = plan.moves.filter((m) => m.done)
+  const needsClock = unscheduledMoves(plan, timedToday)
+  const nowMoveBlock = openMove ? eventForMove(openMove, timedToday) : undefined
+
+  const blockMove = (move: DayMove) => {
+    if (closed || move.done) return
+    const existing = eventForMove(move, timedToday)
+    if (existing) {
+      patchMove(move.id, { eventId: existing.id })
+      return
+    }
+    const slot = nextFreeSlot(timedToday, clock, 60)
+    const eventId = addEvent({
+      title: move.title,
+      date: today,
+      start: slot.start,
+      end: slot.end,
+      allDay: false,
+    })
+    if (move.taskId) {
+      updateTask(move.taskId, { due: today, dueTime: slot.start, eventId })
+      patchMove(move.id, { eventId })
+    } else {
+      const taskId = addTask(
+        { title: move.title, due: today, dueTime: slot.start, eventId, listId: 'calendar' },
+        { calendar: true },
+      )
+      patchMove(move.id, { eventId, taskId })
+    }
+  }
+
   return (
     <div className="board board-os">
       <header className="board-head hud-frame">
@@ -209,6 +245,16 @@ export function Today({ go }: { go: (r: Route) => void }) {
             <span className="kicker">{timer.running ? 'Focusing' : 'Focus'}</span>
             <b>{formatRemain(timer.remaining)}</b>
           </button>
+          {plan.moves.length ? (
+            <p className="board-progress" aria-label={`${finishedMoves.length} of ${MAX_MOVES} moves done`}>
+              {Array.from({ length: MAX_MOVES }, (_, i) => (
+                <span key={i} data-on={plan.moves[i]?.done ? 'true' : undefined} />
+              ))}
+              <span className="board-progress-n">
+                {finishedMoves.length}/{MAX_MOVES}
+              </span>
+            </p>
+          ) : null}
         </div>
         {highIq && !closed ? (
           <p className="board-iq">High-IQ window. Mission, type-1 decisions, and the first move — before lunch.</p>
@@ -226,6 +272,19 @@ export function Today({ go }: { go: (r: Route) => void }) {
             />
           )}
         </label>
+        <label className="board-mission-line is-obstacle">
+          <span className="board-label">Obstacle</span>
+          {closed ? (
+            <p className="muted">{plan.obstacle || 'None named.'}</p>
+          ) : (
+            <input
+              className="input"
+              value={plan.obstacle ?? ''}
+              onChange={(e) => savePlan({ obstacle: e.target.value })}
+              placeholder="What will stop this — name it, then plan around it"
+            />
+          )}
+        </label>
       </header>
 
       <section className="board-now hud-frame">
@@ -234,10 +293,16 @@ export function Today({ go }: { go: (r: Route) => void }) {
           <>
             {nowTaskId ? <GoalContext taskId={nowTaskId} /> : null}
             <p className="now-star">★ {nowTitle}</p>
+            {plan.obstacle?.trim() && !closed ? <p className="muted">Watch: {plan.obstacle.trim()}</p> : null}
             {liveBlock?.start ? (
               <p className="muted">
                 {formatTime(liveBlock.start)}
                 {liveBlock.end ? `–${formatTime(liveBlock.end)}` : ''}
+              </p>
+            ) : nowMoveBlock?.start ? (
+              <p className="muted">
+                {formatTime(nowMoveBlock.start)}
+                {nowMoveBlock.end ? `–${formatTime(nowMoveBlock.end)}` : ''}
               </p>
             ) : null}
             {liveBlock?.end ? (
@@ -276,10 +341,19 @@ export function Today({ go }: { go: (r: Route) => void }) {
               >
                 Blocked
               </button>
+              {openMove && !liveBlock && !nowMoveBlock && !closed ? (
+                <button className="btn-ghost" type="button" onClick={() => blockMove(openMove)}>
+                  Put on clock
+                </button>
+              ) : null}
             </div>
           </>
         ) : (
-          <p className="today-empty">Set three moves. The first undone one is Now unless a calendar block is live.</p>
+          <p className="today-empty">
+            {plan.moves.length
+              ? 'Put the first move on the clock. A time is the start cue.'
+              : 'Set three moves. The first undone one is Now unless a calendar block is live.'}
+          </p>
         )}
       </section>
 
@@ -324,18 +398,34 @@ export function Today({ go }: { go: (r: Route) => void }) {
 
       <div className="board-stack">
       <section className="board-moves hud-frame">
-        <p className="board-label">Three moves</p>
+        <p className="board-label">
+          Three moves
+          {plan.moves.length ? ` · ${finishedMoves.length}/${plan.moves.length} done` : ''}
+        </p>
         <ol className="move-list">
-          {plan.moves.map((m, i) => (
-            <li key={m.id} className={m.done ? 'is-done' : openMove?.id === m.id ? 'is-now' : ''}>
-              <Check on={m.done} onClick={() => (m.done ? patchMove(m.id, { done: false }) : finishMove(m))} label={m.title} />
-              <button type="button" className="move-title" onClick={() => !m.done && patchMove(m.id, { done: false })}>
-                <span className="move-n">{i + 1}</span>
-                {m.title}
-              </button>
-            </li>
-          ))}
+          {plan.moves.map((m, i) => {
+            const booked = eventForMove(m, timedToday)
+            return (
+              <li key={m.id} className={m.done ? 'is-done' : openMove?.id === m.id ? 'is-now' : ''}>
+                <Check on={m.done} onClick={() => (m.done ? patchMove(m.id, { done: false }) : finishMove(m))} label={m.title} />
+                <button type="button" className="move-title" onClick={() => !m.done && patchMove(m.id, { done: false })}>
+                  <span className="move-n">{i + 1}</span>
+                  {m.title}
+                </button>
+                {booked?.start ? (
+                  <span className="move-when">{formatTime(booked.start)}</span>
+                ) : m.done || closed ? null : (
+                  <button className="btn-ghost" type="button" onClick={() => blockMove(m)}>
+                    Put on clock
+                  </button>
+                )}
+              </li>
+            )
+          })}
         </ol>
+        {needsClock.length > 0 && !closed ? (
+          <p className="muted">A move without a time is a wish. Put each on the clock.</p>
+        ) : null}
         {plan.moves.length < MAX_MOVES && !closed ? (
           <p className="muted">
             {plan.moves.length}/3.{' '}
@@ -493,8 +583,18 @@ export function Today({ go }: { go: (r: Route) => void }) {
           ) : (
             <>
               <p className="board-brief">
-                Close the loops. Leftover moves roll to tomorrow. Then stop.
+                {finishedMoves.length
+                  ? `Done: ${finishedMoves.map((m) => m.title).join(' · ')}`
+                  : 'No move finished yet.'}
               </p>
+              <p className="muted">
+                {openMoves.length
+                  ? `Tomorrow already gets: ${openMoves.map((m) => m.title).join(' · ')}`
+                  : plan.moves.length
+                    ? 'All three done. Evening is clear.'
+                    : 'No moves set. Close only when the day is actually finished.'}
+              </p>
+              {inbox.length ? <p className="muted">{inbox.length} parked in inbox. They stay off the clock.</p> : null}
               <button className="btn-ghost" type="button" onClick={shutdown}>
                 Shutdown complete
               </button>

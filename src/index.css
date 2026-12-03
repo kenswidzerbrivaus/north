@@ -1421,6 +1421,56 @@ html.matrix-gate body {
   border-bottom-color: var(--accent);
 }
 
+.board-mission-line.is-obstacle .input {
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 450;
+  padding: 2px 0 6px;
+}
+
+.board-progress {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 0;
+}
+
+.board-progress span[data-on],
+.board-progress span:not(.board-progress-n) {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--ink-soft);
+  display: inline-block;
+}
+
+.board-progress span[data-on='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.board-progress-n {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.move-when {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--forest);
+  white-space: nowrap;
+}
+
+.move-list .btn-ghost {
+  flex-shrink: 0;
+  padding: 4px 8px;
+  min-height: 0;
+}
+
 .board-mission {
   grid-area: mission;
   padding: 12px 14px 14px;

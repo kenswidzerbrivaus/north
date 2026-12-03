@@ -242,12 +242,14 @@ export interface DayMove {
   id: string
   title: string
   taskId?: string
+  eventId?: string
   done: boolean
 }
 
 export interface DayPlan {
   date: string
   mission: string
+  obstacle?: string
   moves: DayMove[]
   shutdownAt?: string
 }

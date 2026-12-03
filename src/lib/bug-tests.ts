@@ -25,7 +25,17 @@ import {
 } from './project-engine'
 import { collapseDuplicateProjects } from './project-dupes'
 import { mergeStates } from './cloud-merge'
-import { currentBlock, firstOpenMove, isHighIqWindow, isWeekCloseDay, nextBlock, normalizeDayPlans } from './day-plan'
+import {
+  currentBlock,
+  eventForMove,
+  firstOpenMove,
+  isHighIqWindow,
+  isWeekCloseDay,
+  nextBlock,
+  nextFreeSlot,
+  normalizeDayPlans,
+  unscheduledMoves,
+} from './day-plan'
 import { cloudAction } from './sync-policy'
 import { formatJournalArchive, journalHasWriting, pickJournalDraft } from './journal-draft'
 import { countWords, escapeHtml, looksLikeHtml, plainPreview, sanitizeNoteHtml, toEditorHtml } from './note-body'
@@ -1130,6 +1140,50 @@ test('day plan: three moves max and week close on Sunday when week starts Monday
   assert.equal(isHighIqWindow(13 * 60), false)
   assert.equal(isWeekCloseDay(new Date(2026, 11, 6), 1), true) // Sunday
   assert.equal(isWeekCloseDay(new Date(2026, 11, 4), 1), false)
+})
+
+test('day plan: next free slot skips live blocks and fits before the next meeting', () => {
+  const ev = (id: string, start: string, end: string) => ({
+    id,
+    title: id,
+    notes: '',
+    date: '2026-12-03',
+    start,
+    end,
+    allDay: false,
+    color: '#fff',
+    location: '',
+  })
+  const empty = nextFreeSlot([], 9 * 60)
+  assert.equal(empty.start, '09:00')
+  assert.equal(empty.end, '10:00')
+  const afterLive = nextFreeSlot([ev('a', '09:00', '10:00')], 9 * 60 + 30)
+  assert.equal(afterLive.start, '10:00')
+  assert.equal(afterLive.end, '11:00')
+  const beforeNext = nextFreeSlot([ev('b', '10:00', '11:00')], 9 * 60)
+  assert.equal(beforeNext.start, '09:00')
+  assert.equal(beforeNext.end, '10:00')
+  const tight = nextFreeSlot([ev('c', '09:10', '09:30')], 9 * 60)
+  assert.equal(tight.start, '09:30')
+})
+
+test('day plan: a move is scheduled only when a timed block matches', () => {
+  const move = { id: 'm1', title: 'Licensing packet', done: false, eventId: 'e1' }
+  const events = [
+    { id: 'e1', title: 'Licensing packet', notes: '', date: '2026-12-03', start: '08:00', end: '10:00', allDay: false, color: '#fff', location: '' },
+  ]
+  assert.equal(eventForMove(move, events)?.id, 'e1')
+  const open = { id: 'm2', title: 'Walk the loop', done: false }
+  assert.equal(eventForMove(open, events), undefined)
+  const plan = { date: '2026-12-03', mission: 'Ship', moves: [move, open] }
+  assert.equal(unscheduledMoves(plan, events).length, 1)
+  assert.equal(unscheduledMoves(plan, events)[0]?.id, 'm2')
+})
+
+test('day plan: obstacle survives normalize', () => {
+  const p = normalizeDayPlans([{ date: '2026-12-03', mission: 'Ship', obstacle: 'Bank packet stall', moves: [{ id: '1', title: 'A', eventId: 'e9', done: false }] }])
+  assert.equal(p[0]?.obstacle, 'Bank packet stall')
+  assert.equal(p[0]?.moves[0]?.eventId, 'e9')
 })
 
 test('day plan: capture stays off the calendar until promoted', () => {
