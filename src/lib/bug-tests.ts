@@ -29,8 +29,10 @@ import {
   currentBlock,
   eventForMove,
   firstOpenMove,
+  highIqEndMinutes,
   isHighIqWindow,
   isWeekCloseDay,
+  mergeDayPlans,
   nextBlock,
   nextFreeSlot,
   normalizeDayPlans,
@@ -1138,6 +1140,9 @@ test('day plan: three moves max and week close on Sunday when week starts Monday
   assert.equal(firstOpenMove(p[0]!)?.title, 'A')
   assert.equal(isHighIqWindow(11 * 60), true)
   assert.equal(isHighIqWindow(13 * 60), false)
+  assert.equal(isHighIqWindow(13 * 60, 16 * 60), true)
+  assert.equal(highIqEndMinutes({ highIqEnd: 16 * 60 }), 16 * 60)
+  assert.equal(highIqEndMinutes({ highIqEnd: 3 * 60 }), 8 * 60)
   assert.equal(isWeekCloseDay(new Date(2026, 11, 6), 1), true) // Sunday
   assert.equal(isWeekCloseDay(new Date(2026, 11, 4), 1), false)
 })
@@ -1184,6 +1189,32 @@ test('day plan: obstacle survives normalize', () => {
   const p = normalizeDayPlans([{ date: '2026-12-03', mission: 'Ship', obstacle: 'Bank packet stall', moves: [{ id: '1', title: 'A', eventId: 'e9', done: false }] }])
   assert.equal(p[0]?.obstacle, 'Bank packet stall')
   assert.equal(p[0]?.moves[0]?.eventId, 'e9')
+})
+
+test('day plan: if-then, resume, and weekly AAR survive normalize and merge', () => {
+  const p = normalizeDayPlans([
+    {
+      date: '2026-12-03',
+      mission: 'Ship',
+      obstacle: 'Bank stall',
+      ifThen: 'If the packet stalls, then I will call the examiner',
+      weekMoved: 'Licensing',
+      weekStalled: 'Bank',
+      weekCut: 'Side app',
+      moves: [{ id: '1', title: 'A', done: false, resume: 'Open the PDF' }],
+    },
+  ])
+  assert.equal(p[0]?.ifThen, 'If the packet stalls, then I will call the examiner')
+  assert.equal(p[0]?.moves[0]?.resume, 'Open the PDF')
+  assert.equal(p[0]?.weekMoved, 'Licensing')
+  const merged = mergeDayPlans(
+    p,
+    [{ date: '2026-12-03', mission: '', obstacle: '', moves: [], ifThen: '', weekCut: 'Old' }],
+    true,
+  )
+  assert.equal(merged[0]?.ifThen, 'If the packet stalls, then I will call the examiner')
+  assert.equal(merged[0]?.weekCut, 'Side app')
+  assert.equal(merged[0]?.moves[0]?.resume, 'Open the PDF')
 })
 
 test('day plan: capture stays off the calendar until promoted', () => {

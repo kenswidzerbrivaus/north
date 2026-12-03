@@ -70,9 +70,9 @@ export function MorningRoutine({ date, compact }: { date: string; compact?: bool
             </section>
           </div>
           <p className="morning-mark">
-            No zero
+            Don’t miss
             <br />
-            days.
+            twice.
           </p>
         </div>
       </div>

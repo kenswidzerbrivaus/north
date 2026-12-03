@@ -32,6 +32,7 @@ export function normalizeDayPlans(raw: unknown): DayPlan[] {
         taskId: typeof m.taskId === 'string' ? m.taskId : undefined,
         eventId: typeof m.eventId === 'string' ? m.eventId : undefined,
         done: Boolean(m.done),
+        resume: typeof m.resume === 'string' ? m.resume : undefined,
       })
       if (moves.length >= MAX_MOVES) break
     }
@@ -39,8 +40,12 @@ export function normalizeDayPlans(raw: unknown): DayPlan[] {
       date,
       mission: typeof p.mission === 'string' ? p.mission : '',
       obstacle: typeof p.obstacle === 'string' ? p.obstacle : undefined,
+      ifThen: typeof p.ifThen === 'string' ? p.ifThen : undefined,
       moves,
       shutdownAt: typeof p.shutdownAt === 'string' ? p.shutdownAt : undefined,
+      weekMoved: typeof p.weekMoved === 'string' ? p.weekMoved : undefined,
+      weekStalled: typeof p.weekStalled === 'string' ? p.weekStalled : undefined,
+      weekCut: typeof p.weekCut === 'string' ? p.weekCut : undefined,
     })
   }
   return out.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 45)
@@ -63,8 +68,12 @@ export function mergeDayPlans(local: DayPlan[] | undefined, remote: DayPlan[] | 
       date: keep.date,
       mission: keep.mission.trim() ? keep.mission : other.mission,
       obstacle: (keep.obstacle ?? '').trim() ? keep.obstacle : other.obstacle,
+      ifThen: (keep.ifThen ?? '').trim() ? keep.ifThen : other.ifThen,
       moves: keep.moves.length ? keep.moves : other.moves,
       shutdownAt: keep.shutdownAt || other.shutdownAt,
+      weekMoved: (keep.weekMoved ?? '').trim() ? keep.weekMoved : other.weekMoved,
+      weekStalled: (keep.weekStalled ?? '').trim() ? keep.weekStalled : other.weekStalled,
+      weekCut: (keep.weekCut ?? '').trim() ? keep.weekCut : other.weekCut,
     })
   }
   return [...map.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 45)
@@ -82,6 +91,12 @@ export function planFor(state: Pick<State, 'dayPlans' | 'journal'>, date: string
     .slice(0, MAX_MOVES)
     .map((title, i): DayMove => ({ id: `j-${date}-${i}`, title, done: false }))
   return { date, mission, moves: fromJournal }
+}
+
+export function highIqEndMinutes(settings?: { highIqEnd?: number }) {
+  const n = settings?.highIqEnd
+  if (typeof n !== 'number' || !Number.isFinite(n)) return HIGH_IQ_END
+  return Math.min(18 * 60, Math.max(8 * 60, Math.round(n)))
 }
 
 export function isHighIqWindow(clockMin: number, end = HIGH_IQ_END) {

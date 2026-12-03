@@ -66,6 +66,7 @@ const defaultSettings = (): Settings => ({
   northStarHorizon: '',
   northStarMetric: '',
   journalArchiveFrom: '',
+  highIqEnd: 12 * 60,
 })
 
 export function freshState(): State {

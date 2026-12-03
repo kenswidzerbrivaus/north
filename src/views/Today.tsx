@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { DayClock } from '../components/DayClock'
 import { Continuance } from '../components/Continuance'
 import { Check } from '../components/ui'
@@ -7,6 +7,7 @@ import {
   currentBlock,
   eventForMove,
   firstOpenMove,
+  highIqEndMinutes,
   isHighIqWindow,
   isWeekCloseDay,
   MAX_MOVES,
@@ -60,6 +61,7 @@ export function Today({ go }: { go: (r: Route) => void }) {
   const [quick, setQuick] = useState('')
   const [kind, setKind] = useState<CaptureKind>('inbox')
   const [door, setDoor] = useState<DoorKind>('two')
+  const resumeRef = useRef<HTMLInputElement>(null)
   const gcal = useGoogleCalendar()
   const timer = useTimer()
   const today = todayISO()
@@ -67,7 +69,7 @@ export function Today({ go }: { go: (r: Route) => void }) {
   const date = parseISO(today)
   const clock = nowMinutes()
   const plan = planFor(state, today)
-  const highIq = isHighIqWindow(clock)
+  const highIq = isHighIqWindow(clock, highIqEndMinutes(state.settings))
   const closed = Boolean(plan.shutdownAt)
 
   const events = mergeCalendars(state.events, gcal.events)
@@ -176,6 +178,8 @@ export function Today({ go }: { go: (r: Route) => void }) {
       upsertDayPlan(tomorrow, {
         date: tomorrow,
         mission: plan.mission,
+        obstacle: plan.obstacle,
+        ifThen: plan.ifThen,
         moves: leftoverMoves.map((title) => ({ id: uid(), title, done: false })),
       })
     }
@@ -285,6 +289,21 @@ export function Today({ go }: { go: (r: Route) => void }) {
             />
           )}
         </label>
+        {(plan.obstacle?.trim() || plan.ifThen?.trim()) && (
+          <label className="board-mission-line is-plan">
+            <span className="board-label">Plan</span>
+            {closed ? (
+              <p className="muted">{plan.ifThen || 'No if-then written.'}</p>
+            ) : (
+              <input
+                className="input"
+                value={plan.ifThen ?? ''}
+                onChange={(e) => savePlan({ ifThen: e.target.value })}
+                placeholder="If that happens, then I will…"
+              />
+            )}
+          </label>
+        )}
       </header>
 
       <section className="board-now hud-frame">
@@ -293,7 +312,11 @@ export function Today({ go }: { go: (r: Route) => void }) {
           <>
             {nowTaskId ? <GoalContext taskId={nowTaskId} /> : null}
             <p className="now-star">★ {nowTitle}</p>
-            {plan.obstacle?.trim() && !closed ? <p className="muted">Watch: {plan.obstacle.trim()}</p> : null}
+            {plan.ifThen?.trim() && !closed ? (
+              <p className="muted">Plan: {plan.ifThen.trim()}</p>
+            ) : plan.obstacle?.trim() && !closed ? (
+              <p className="muted">Watch: {plan.obstacle.trim()}</p>
+            ) : null}
             {liveBlock?.start ? (
               <p className="muted">
                 {formatTime(liveBlock.start)}
@@ -310,13 +333,32 @@ export function Today({ go }: { go: (r: Route) => void }) {
             ) : timer.running ? (
               <p className="now-clock">{formatRemain(timer.remaining)}</p>
             ) : null}
+            {openMove && !liveBlock && !closed ? (
+              <label className="now-park">
+                <span className="board-label">Park</span>
+                <input
+                  ref={resumeRef}
+                  className="input"
+                  value={openMove.resume ?? ''}
+                  onChange={(e) => patchMove(openMove.id, { resume: e.target.value })}
+                  placeholder="Next physical step if you leave this"
+                />
+              </label>
+            ) : null}
             <div className="row">
               <button
                 className="btn"
                 onClick={() => {
                   if (nowTaskId) timer.setTaskId(nowTaskId)
-                  timer.running ? timer.pause() : timer.start()
-                  if (!timer.running) go('focus')
+                  if (timer.running) {
+                    timer.pause()
+                    if (openMove && !openMove.resume?.trim()) {
+                      window.setTimeout(() => resumeRef.current?.focus(), 0)
+                    }
+                    return
+                  }
+                  timer.start()
+                  go('focus')
                 }}
               >
                 {timer.running ? 'Pause' : 'Enter focus'}
@@ -579,7 +621,7 @@ export function Today({ go }: { go: (r: Route) => void }) {
         <section className="hud-frame board-sepho">
           <p className="board-label">Shutdown</p>
           {closed ? (
-            <p className="board-brief">Day closed. Tomorrow already has the leftover moves. Protect the evening.</p>
+            <p className="board-brief">Day closed. Tomorrow already has the leftover moves. Sleep is the next cognitive session — leave the work.</p>
           ) : (
             <>
               <p className="board-brief">
@@ -595,6 +637,7 @@ export function Today({ go }: { go: (r: Route) => void }) {
                     : 'No moves set. Close only when the day is actually finished.'}
               </p>
               {inbox.length ? <p className="muted">{inbox.length} parked in inbox. They stay off the clock.</p> : null}
+              <p className="muted">Protect sleep. Detach from the board after you close.</p>
               <button className="btn-ghost" type="button" onClick={shutdown}>
                 Shutdown complete
               </button>
@@ -609,6 +652,36 @@ export function Today({ go }: { go: (r: Route) => void }) {
               {weekFocus} focused minutes · {state.projects.filter((p) => p.state === 'active').length} active projects · {inbox.length}{' '}
               inbox
             </p>
+            <label className="week-aar">
+              <span className="board-label">What moved</span>
+              <textarea
+                className="input"
+                rows={2}
+                value={plan.weekMoved ?? ''}
+                onChange={(e) => savePlan({ weekMoved: e.target.value })}
+                placeholder="Progress that actually happened"
+              />
+            </label>
+            <label className="week-aar">
+              <span className="board-label">What stalled</span>
+              <textarea
+                className="input"
+                rows={2}
+                value={plan.weekStalled ?? ''}
+                onChange={(e) => savePlan({ weekStalled: e.target.value })}
+                placeholder="Where the week got stuck"
+              />
+            </label>
+            <label className="week-aar">
+              <span className="board-label">What to cut</span>
+              <textarea
+                className="input"
+                rows={2}
+                value={plan.weekCut ?? ''}
+                onChange={(e) => savePlan({ weekCut: e.target.value })}
+                placeholder="Work that should leave Working on"
+              />
+            </label>
             <button className="btn-ghost" type="button" onClick={() => go('goals')}>
               Review north star
             </button>

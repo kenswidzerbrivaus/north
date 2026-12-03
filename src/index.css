@@ -1421,11 +1421,30 @@ html.matrix-gate body {
   border-bottom-color: var(--accent);
 }
 
-.board-mission-line.is-obstacle .input {
+.board-mission-line.is-obstacle .input,
+.board-mission-line.is-plan .input {
   font-family: inherit;
   font-size: 15px;
   font-weight: 450;
   padding: 2px 0 6px;
+}
+
+.now-park,
+.week-aar {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.now-park .input,
+.week-aar .input {
+  font-size: 14px;
+  min-height: 0;
+}
+
+.week-aar textarea.input {
+  min-height: 52px;
+  resize: vertical;
 }
 
 .board-progress {
@@ -2196,6 +2215,7 @@ html.matrix-gate body {
   background: transparent;
   border: 0;
   box-shadow: none;
+  overflow: visible;
 }
 
 .morning.is-compact .morning-grid {
@@ -2601,6 +2621,13 @@ html.matrix-gate body {
   line-height: 1.4;
   overflow-wrap: anywhere;
   max-width: 100%;
+}
+
+.morning.is-compact .daily-label {
+  overflow-wrap: normal;
+  white-space: nowrap;
+  letter-spacing: 0.04em;
+  padding-left: 2px;
 }
 
 .daily-top {

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Field } from '../components/ui'
 import { Icon } from '../icons'
 import { formatMedium, localDay, todayISO } from '../lib/dates'
+import { planFor } from '../lib/day-plan'
 import { hashParam } from '../lib/route'
 import { sortTasksChronological } from '../lib/task-sort'
 import { useStore } from '../store'
@@ -15,13 +16,20 @@ function clamp(n: number, min: number, max: number) {
 }
 
 export function Focus() {
-  const { state, updateSettings } = useStore()
+  const { state, updateSettings, upsertDayPlan } = useStore()
   const timer = useTimer()
   const s = state.settings
   const r = 108
   const c = 2 * Math.PI * r
   const progress = 1 - timer.remaining / Math.max(1, timer.total)
+  const today = todayISO()
+  const plan = planFor(state, today)
+  const linkedMove = timer.taskId ? plan.moves.find((m) => m.taskId === timer.taskId && !m.done) : undefined
   const openTasks = (() => {
+    if (timer.running && timer.taskId) {
+      const current = state.tasks.find((t) => t.id === timer.taskId)
+      return current ? [{ id: current.id, title: current.title }] : []
+    }
     const ranked = sortTasksChronological(state.tasks.filter((t) => !t.completed))
     const keep = timer.taskId
     const rows = ranked.slice(0, 12)
@@ -164,7 +172,31 @@ export function Focus() {
               <Icon name="skip" size={16} /> Skip
             </button>
           </div>
-          <FieldSelect tasks={openTasks} value={timer.taskId} onChange={timer.setTaskId} />
+          {locked ? (
+            <p className="muted" style={{ textAlign: 'center', marginTop: 18 }}>
+              {timer.taskId
+                ? `Locked on: ${state.tasks.find((t) => t.id === timer.taskId)?.title ?? 'this task'}. Pause to switch.`
+                : 'One thing at a time. Pause to pick a task.'}
+            </p>
+          ) : (
+            <FieldSelect tasks={openTasks} value={timer.taskId} onChange={timer.setTaskId} />
+          )}
+          {!locked && linkedMove ? (
+            <label className="field" style={{ marginTop: 12 }}>
+              <span>Park — next physical step</span>
+              <input
+                className="input"
+                value={linkedMove.resume ?? ''}
+                onChange={(e) =>
+                  upsertDayPlan(today, {
+                    ...plan,
+                    moves: plan.moves.map((m) => (m.id === linkedMove.id ? { ...m, resume: e.target.value } : m)),
+                  })
+                }
+                placeholder="The next action so this can leave working memory"
+              />
+            </label>
+          ) : null}
         </section>
 
         <div className="stack">
@@ -227,7 +259,7 @@ export function Focus() {
           <section className="card">
             <h2>Sessions</h2>
             {state.sessions.length === 0 ? (
-              <p className="muted">Finished sessions land here. Start the timer to begin a streak of deep work.</p>
+              <p className="muted">Finished sessions land here. Start the timer when Now is set.</p>
             ) : (
               state.sessions.filter((sess) => (!projectId || sess.projectId === projectId) && (!goalId || sess.goalId === goalId)).slice(0, 16).map((sess) => (
                 <div key={sess.id} className="agenda-row">

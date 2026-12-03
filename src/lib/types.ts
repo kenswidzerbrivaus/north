@@ -244,14 +244,21 @@ export interface DayMove {
   taskId?: string
   eventId?: string
   done: boolean
+  /** Next physical step if this move is left unfinished (Masicampo & Baumeister). */
+  resume?: string
 }
 
 export interface DayPlan {
   date: string
   mission: string
   obstacle?: string
+  /** If [obstacle], then I will… — WOOP Plan / implementation intention. */
+  ifThen?: string
   moves: DayMove[]
   shutdownAt?: string
+  weekMoved?: string
+  weekStalled?: string
+  weekCut?: string
 }
 
 export interface FocusSession {
@@ -286,6 +293,8 @@ export interface Settings {
   northStarHorizon: string
   northStarMetric: string
   journalArchiveFrom: string
+  /** Minutes from midnight when the high-IQ window ends. Default noon. */
+  highIqEnd: number
 }
 
 export type ProjectLifecycle = 'backlog' | 'active' | 'blocked' | 'complete' | 'archived'

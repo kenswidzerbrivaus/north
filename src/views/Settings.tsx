@@ -115,6 +115,20 @@ export function Settings() {
               <option value={0}>Sunday</option>
             </select>
           </Field>
+          <Field label="High-IQ window ends">
+            <select
+              className="select"
+              value={String(s.highIqEnd ?? 12 * 60)}
+              onChange={(e) => updateSettings({ highIqEnd: Number(e.target.value) })}
+            >
+              {[8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map((h) => (
+                <option key={h} value={h * 60}>
+                  {h === 12 ? '12:00 noon' : `${String(h).padStart(2, '0')}:00`}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <p className="muted">Peak effortful work before this hour. Morning types keep noon. Evening types slide it later.</p>
         </section>
 
         <section className="card stack">

@@ -42,6 +42,7 @@ export function Habits() {
         <div>
           <p className="kicker">Show up, quietly</p>
           <h1>Habits</h1>
+          <p className="muted">Miss one day if you must. Do not miss two.</p>
         </div>
         <button
           className="btn"
