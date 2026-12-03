@@ -21,8 +21,38 @@ import {
   projectedCompletion,
   velocityOf,
 } from '../lib/project-engine'
-import type { Project } from '../lib/types'
+import type { MilestoneStatus, Project, ProjectMilestone } from '../lib/types'
 import { useStore } from '../store'
+
+function pathGlyph(status: MilestoneStatus) {
+  return status === 'complete' ? '✓' : status === 'current' || status === 'blocked' ? '●' : '○'
+}
+
+function PathMark({
+  status,
+  label,
+  disabled,
+  onToggle,
+}: {
+  status: MilestoneStatus
+  label: string
+  disabled?: boolean
+  onToggle: () => void
+}) {
+  return (
+    <button
+      type="button"
+      className="cpath-mark"
+      data-status={status}
+      disabled={disabled}
+      onClick={onToggle}
+      aria-pressed={status === 'complete'}
+      aria-label={status === 'complete' ? `Reopen ${label}` : `Mark ${label} complete`}
+    >
+      {pathGlyph(status)}
+    </button>
+  )
+}
 
 export function ProjectDetail({ project, onBack }: { project: Project; onBack: () => void }) {
   const store = useStore()
@@ -65,6 +95,12 @@ export function ProjectDetail({ project, onBack }: { project: Project; onBack: (
   const path = ms.filter((m) => m.criticalPath).length ? ms.filter((m) => m.criticalPath) : ms
   const variance = vel.variance
   const projected = projectedCompletion(project.deadline, variance)
+  const pathLocked = project.state === 'complete'
+  const togglePathStep = (m: ProjectMilestone) => {
+    if (pathLocked) return
+    if (m.status === 'complete') store.updateMilestone(m.id, { status: 'current', actualEnd: undefined })
+    else store.updateMilestone(m.id, { status: 'complete', actualEnd: todayISO() })
+  }
 
   return (
     <div>
@@ -208,7 +244,7 @@ export function ProjectDetail({ project, onBack }: { project: Project; onBack: (
                   return (
                     <div key={m.id} className="cpath-edit-block">
                       <div className="cpath-edit-row">
-                        <span className="cpath-mark">{m.status === 'complete' ? '✓' : m.status === 'current' || m.status === 'blocked' ? '●' : '○'}</span>
+                        <PathMark status={m.status} label={m.name || `Step ${i + 1}`} disabled={pathLocked} onToggle={() => togglePathStep(m)} />
                         <input
                           className="input"
                           value={m.name}
@@ -316,9 +352,14 @@ export function ProjectDetail({ project, onBack }: { project: Project; onBack: (
               <ol className="cpath">
                 {path.map((m, i) => (
                   <li key={m.id} className={`cpath-${m.status}`}>
-                    <span className="cpath-mark">{m.status === 'complete' ? '✓' : m.status === 'current' || m.status === 'blocked' ? '●' : '○'}</span>
+                    <PathMark status={m.status} label={m.name || `Step ${i + 1}`} disabled={pathLocked} onToggle={() => togglePathStep(m)} />
                     <div>
-                      <strong>{m.name}</strong>
+                      <input
+                        className="input cpath-name"
+                        value={m.name}
+                        onChange={(e) => store.updateMilestone(m.id, { name: e.target.value })}
+                        aria-label={`Critical path step ${i + 1}`}
+                      />
                       <span className="muted"> {m.owner}{(m.dependsOn ?? []).length ? ` · waits on ${(m.dependsOn ?? []).length}` : ''}{!depsReady(m, ms) && m.status !== 'complete' ? ' · deps open' : ''}</span>
                       <div className="cpath-dates">
                         <label className="cpath-date">
@@ -400,8 +441,17 @@ export function ProjectDetail({ project, onBack }: { project: Project; onBack: (
                               .filter((t) => t.milestoneId === m.id)
                               .map((t) => (
                                 <li key={t.id} className={t.completed ? 'is-done' : undefined}>
-                                  <Check on={t.completed} onClick={() => store.toggleTask(t.id)} />
-                                  <span>{t.title}</span>
+                                  <Check
+                                    on={t.completed}
+                                    onClick={() => store.toggleTask(t.id)}
+                                    label={t.completed ? `Undo ${t.title}` : t.title}
+                                  />
+                                  <input
+                                    className="input"
+                                    value={t.title}
+                                    onChange={(e) => store.updateTask(t.id, { title: e.target.value })}
+                                    aria-label="Lead step title"
+                                  />
                                 </li>
                               ))}
                           </ul>

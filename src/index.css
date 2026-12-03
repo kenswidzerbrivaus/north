@@ -1924,6 +1924,45 @@ html.matrix-gate body {
   text-align: center;
 }
 
+button.cpath-mark {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  line-height: 1;
+  color: inherit;
+}
+
+button.cpath-mark:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.cpath-edit-row button.cpath-mark {
+  width: 24px;
+  height: 24px;
+}
+
+.cpath-name {
+  display: block;
+  width: 100%;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  font-weight: 700;
+  font-size: 16px;
+  color: inherit;
+}
+
+.cpath-complete .cpath-name {
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+
 .cpath-current .cpath-mark,
 .cpath-blocked .cpath-mark {
   color: var(--gold);
@@ -2229,9 +2268,19 @@ html.matrix-gate body {
   font-size: 13px;
 }
 
-.cpath-todos li.is-done span {
+.cpath-todos li.is-done span,
+.cpath-todos li.is-done .input {
   text-decoration: line-through;
   opacity: 0.55;
+}
+
+.cpath-todos li .input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  font: inherit;
 }
 
 .cpath-dates {
