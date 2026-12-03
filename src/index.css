@@ -1276,6 +1276,7 @@ html.matrix-gate body {
   grid-template-columns: 1.2fr 0.8fr;
   grid-template-areas:
     'head head'
+    'morning morning'
     'now clock'
     'stack command';
   gap: 12px;
@@ -1497,7 +1498,49 @@ html.matrix-gate body {
 
 .board-morning {
   grid-area: morning;
-  padding: 12px 14px 14px;
+  padding: 12px 16px 14px;
+}
+
+.board-morning.is-launched {
+  padding: 8px 16px 10px;
+}
+
+.board-morning.is-launched .morning-box:first-child {
+  display: none;
+}
+
+.board-morning .morning {
+  margin-top: 6px;
+}
+
+.board-morning .morning-goal {
+  min-height: 36px;
+  font-size: 15px;
+}
+
+.board-morning .daily-blessings {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.board-morning.is-launched .morning {
+  margin-top: 4px;
+}
+
+.board-morning:not(.is-launched) .morning.is-compact .morning-grid {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+}
+
+.board-morning:not(.is-launched) .morning.is-compact .morning-mark {
+  display: block;
+  font-size: clamp(22px, 3vw, 32px);
+  margin: 0;
+}
+
+.board-morning.is-launched .morning.is-compact .morning-grid {
+  grid-template-columns: 1fr;
 }
 
 .board-now {
@@ -2503,6 +2546,7 @@ html.matrix-gate body {
     grid-template-columns: 1fr;
     grid-template-areas:
       'head'
+      'morning'
       'now'
       'clock'
       'stack'
@@ -3336,6 +3380,9 @@ html.matrix-gate body {
   .now-clock {
     font-size: 32px;
   }
+  .board-morning:not(.is-launched) .morning.is-compact .morning-grid {
+    grid-template-columns: 1fr;
+  }
   .morning.is-compact .morning-grid {
     grid-template-columns: 1fr;
     gap: 10px;
@@ -3667,6 +3714,7 @@ html.matrix-gate body {
   .board {
     grid-template-areas:
       'head'
+      'morning'
       'now'
       'clock'
       'stack'

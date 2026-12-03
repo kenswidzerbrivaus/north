@@ -72,6 +72,7 @@ export function Today({ go }: { go: (r: Route) => void }) {
   const iqEnd = highIqEndMinutes(state.settings)
   const highIq = isHighIqWindow(clock, iqEnd)
   const closed = Boolean(plan.shutdownAt)
+  const launched = (state.journal.find((j) => j.date === today)?.morningChecks ?? [false, false, false]).every(Boolean)
 
   const events = mergeCalendars(state.events, gcal.events)
     .filter((e) => e.date === today)
@@ -309,6 +310,11 @@ export function Today({ go }: { go: (r: Route) => void }) {
           </label>
         )}
       </header>
+
+      <section className={`board-morning hud-frame${launched ? ' is-launched' : ''}`}>
+        <p className="board-label">{launched ? 'Morning launch · done' : 'Morning launch'}</p>
+        <MorningRoutine date={today} compact />
+      </section>
 
       <section className="board-now hud-frame">
         <p className="board-label">{liveBlock ? 'Now // on the clock' : 'Now // first open move'}</p>
@@ -694,11 +700,6 @@ export function Today({ go }: { go: (r: Route) => void }) {
             </button>
           </section>
         ) : null}
-
-        <section className="hud-frame">
-          <p className="board-label">Morning launch</p>
-          <MorningRoutine date={today} compact />
-        </section>
       </aside>
 
       {cont && state.tasks.find((t) => t.id === cont) ? (
