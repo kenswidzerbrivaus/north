@@ -46,16 +46,6 @@ export function MorningRoutine({ date, compact }: { date: string; compact?: bool
         <div className="morning-grid">
           <div className="morning-fields">
             <section className="morning-box">
-              <p className="daily-label">North star</p>
-              <textarea
-                className="morning-goal"
-                rows={2}
-                placeholder="Build ______"
-                value={draft.shortTermGoal}
-                onChange={(e) => setDraft({ ...draft, shortTermGoal: e.target.value })}
-              />
-            </section>
-            <section className="morning-box">
               <p className="daily-label">First three after waking</p>
               <ol className="daily-blessings">
                 {labels.map((label, i) => (
@@ -67,6 +57,16 @@ export function MorningRoutine({ date, compact }: { date: string; compact?: bool
                   </li>
                 ))}
               </ol>
+            </section>
+            <section className="morning-box is-star">
+              <p className="daily-label">North star</p>
+              <textarea
+                className="morning-goal"
+                rows={2}
+                placeholder="Build ______"
+                value={draft.shortTermGoal}
+                onChange={(e) => setDraft({ ...draft, shortTermGoal: e.target.value })}
+              />
             </section>
           </div>
           <p className="morning-mark">

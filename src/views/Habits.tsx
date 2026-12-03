@@ -14,12 +14,20 @@ export function Habits() {
   const [edit, setEdit] = useState<Partial<Habit> & { name?: string } | null>(null)
   const habits = (() => {
     const seen = new Set<string>()
-    return state.habits.filter((h) => {
+    const date = parseISO(today)
+    const rows = state.habits.filter((h) => {
       if (h.archived) return false
       const key = h.name.trim().toLowerCase()
       if (key && seen.has(key)) return false
       if (key) seen.add(key)
       return true
+    })
+    return rows.sort((a, b) => {
+      const rank = (h: Habit) => {
+        if (!isHabitDue(h, date)) return 2
+        return habitDone(h, state.habitLogs, today) ? 1 : 0
+      }
+      return rank(a) - rank(b)
     })
   })()
 

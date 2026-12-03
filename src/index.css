@@ -1277,6 +1277,7 @@ html.matrix-gate body {
   grid-template-areas:
     'head head'
     'morning morning'
+    'mission mission'
     'now clock'
     'stack command';
   gap: 12px;
@@ -1493,7 +1494,9 @@ html.matrix-gate body {
 
 .board-mission {
   grid-area: mission;
-  padding: 12px 14px 14px;
+  padding: 12px 16px 14px;
+  display: grid;
+  gap: 8px;
 }
 
 .board-morning {
@@ -1505,7 +1508,7 @@ html.matrix-gate body {
   padding: 8px 16px 10px;
 }
 
-.board-morning.is-launched .morning-box:first-child {
+.board-morning.is-launched .morning-box.is-star {
   display: none;
 }
 
@@ -1521,6 +1524,10 @@ html.matrix-gate body {
 .board-morning .daily-blessings {
   margin: 0;
   padding-left: 1.2em;
+}
+
+.board-morning .today-rituals {
+  margin: 8px 0 0;
 }
 
 .board-morning.is-launched .morning {
@@ -1752,7 +1759,7 @@ html.matrix-gate body {
 }
 
 .yesterday-roll {
-  margin-top: 12px;
+  margin: 8px 0 10px;
 }
 
 .exec-queue li.is-done {
@@ -2547,6 +2554,7 @@ html.matrix-gate body {
     grid-template-areas:
       'head'
       'morning'
+      'mission'
       'now'
       'clock'
       'stack'
@@ -3715,6 +3723,7 @@ html.matrix-gate body {
     grid-template-areas:
       'head'
       'morning'
+      'mission'
       'now'
       'clock'
       'stack'

@@ -65,6 +65,27 @@ export function monthName(d: Date): string {
   return d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
 }
 
+const DOW_SHORT = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
+const MONTH_LONG = [
+  'JANUARY',
+  'FEBRUARY',
+  'MARCH',
+  'APRIL',
+  'MAY',
+  'JUNE',
+  'JULY',
+  'AUGUST',
+  'SEPTEMBER',
+  'OCTOBER',
+  'NOVEMBER',
+  'DECEMBER',
+]
+
+/** Locale-stable board date. Avoids ICU “THU (MONTH: DECEMBER)” skeletons. */
+export function formatBoardDate(d: Date) {
+  return `${DOW_SHORT[d.getDay()]} · ${MONTH_LONG[d.getMonth()]}`
+}
+
 export function formatLong(iso: string): string {
   try {
     const d = parseISO(iso)

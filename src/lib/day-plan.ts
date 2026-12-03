@@ -198,3 +198,31 @@ export function isWeekCloseDay(date: Date, weekStartsOn: 0 | 1) {
   const end = weekStartsOn === 1 ? 0 : 6
   return date.getDay() === end
 }
+
+/** Start-of-day residue: skipped-shutdown moves plus dated tasks that slipped. */
+export function unfinishedYesterday(
+  state: Pick<State, 'dayPlans' | 'tasks'>,
+  today: string,
+  yesterday: string,
+): { key: string; title: string; taskId?: string }[] {
+  const todayTitles = new Set(
+    (state.dayPlans.find((p) => p.date === today)?.moves ?? []).map((m) => m.title.trim().toLowerCase()),
+  )
+  const yPlan = state.dayPlans.find((p) => p.date === yesterday)
+  const leftoverMoves =
+    yPlan && !yPlan.shutdownAt
+      ? yPlan.moves.filter((m) => !m.done && !todayTitles.has(m.title.trim().toLowerCase()))
+      : []
+  const leftoverMoveTaskIds = new Set(leftoverMoves.map((m) => m.taskId).filter((id): id is string => Boolean(id)))
+  const leftoverTasks = state.tasks.filter(
+    (t) =>
+      !t.completed &&
+      t.due === yesterday &&
+      !leftoverMoveTaskIds.has(t.id) &&
+      !todayTitles.has(t.title.trim().toLowerCase()),
+  )
+  return [
+    ...leftoverMoves.map((m) => ({ key: `m-${m.id}`, title: m.title, taskId: m.taskId })),
+    ...leftoverTasks.map((t) => ({ key: `t-${t.id}`, title: t.title, taskId: t.id })),
+  ].slice(0, 5)
+}

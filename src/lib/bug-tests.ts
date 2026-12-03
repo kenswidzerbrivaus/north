@@ -5,7 +5,7 @@ import { sephoCopy } from './rebrand'
 import { layoutTimedEvents, nowLineTop, nowMinutes } from './cal-layout'
 import { matchCalEvents } from './cal-search'
 import { collapseDuplicateTasks, matchLinkedTask } from './cal-sync'
-import { localDay, parseDeadline, stampTime } from './dates'
+import { formatBoardDate, localDay, parseDeadline, stampTime } from './dates'
 import { normalizeState } from './normalize'
 import { sortTasksChronological } from './task-sort'
 import { summarizeProjectDraft } from './drafts'
@@ -36,6 +36,7 @@ import {
   nextBlock,
   nextFreeSlot,
   normalizeDayPlans,
+  unfinishedYesterday,
   unscheduledMoves,
 } from './day-plan'
 import { cloudAction } from './sync-policy'
@@ -259,6 +260,11 @@ test('dates: stampTime strips seconds for time inputs', () => {
   assert.equal(stampTime('09:00'), '09:00')
   assert.equal(stampTime('9:05:00'), '09:05')
   assert.equal(stampTime(''), undefined)
+})
+
+test('dates: board date is weekday · month without ICU skeletons', () => {
+  assert.equal(formatBoardDate(new Date(2026, 11, 3)), 'THU · DECEMBER')
+  assert.equal(formatBoardDate(new Date(2026, 0, 1)), 'THU · JANUARY')
 })
 
 test('calendar: google task still matches after a time or date edit', () => {
@@ -1189,6 +1195,61 @@ test('day plan: obstacle survives normalize', () => {
   const p = normalizeDayPlans([{ date: '2026-12-03', mission: 'Ship', obstacle: 'Bank packet stall', moves: [{ id: '1', title: 'A', eventId: 'e9', done: false }] }])
   assert.equal(p[0]?.obstacle, 'Bank packet stall')
   assert.equal(p[0]?.moves[0]?.eventId, 'e9')
+})
+
+test('day plan: unfinished yesterday surfaces skipped-shutdown moves and slipped tasks', () => {
+  const state = {
+    dayPlans: [
+      { date: '2026-12-03', mission: 'Ship', moves: [{ id: 'm-today', title: 'Walk the loop', done: false }] },
+      {
+        date: '2026-12-02',
+        mission: 'Ship',
+        shutdownAt: undefined,
+        moves: [
+          { id: 'm-open', title: 'Call the examiner', done: false, taskId: 't-open' },
+          { id: 'm-done', title: 'Already done', done: true },
+          { id: 'm-dup', title: 'Walk the loop', done: false },
+        ],
+      },
+    ],
+    tasks: [
+      task({ id: 't-open', title: 'Call the examiner', due: '2026-12-02' }),
+      task({ id: 't-slip', title: 'File leftover packet', due: '2026-12-02' }),
+      task({ id: 't-dup', title: 'Walk the loop', due: '2026-12-02' }),
+    ],
+  }
+  const rows = unfinishedYesterday(state, '2026-12-03', '2026-12-02')
+  assert.deepEqual(
+    rows.map((r) => r.title),
+    ['Call the examiner', 'File leftover packet'],
+  )
+  const shut = unfinishedYesterday(
+    {
+      dayPlans: [
+        {
+          date: '2026-12-03',
+          mission: 'Ship',
+          moves: [
+            { id: 'm-today', title: 'Walk the loop', done: false },
+            { id: 'm-rolled', title: 'Call the examiner', done: false },
+          ],
+        },
+        {
+          date: '2026-12-02',
+          mission: 'Ship',
+          shutdownAt: '2026-12-02T22:00:00',
+          moves: [{ id: 'm-open', title: 'Call the examiner', done: false, taskId: 't-open' }],
+        },
+      ],
+      tasks: state.tasks,
+    },
+    '2026-12-03',
+    '2026-12-02',
+  )
+  assert.deepEqual(
+    shut.map((r) => r.title),
+    ['File leftover packet'],
+  )
 })
 
 test('day plan: if-then, resume, and weekly AAR survive normalize and merge', () => {

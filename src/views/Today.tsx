@@ -15,9 +15,10 @@ import {
   nextFreeSlot,
   planFor,
   suggestedMoves,
+  unfinishedYesterday,
   unscheduledMoves,
 } from '../lib/day-plan'
-import { formatTime, localDay, minutesOf, parseISO, shiftISO, toISO, todayISO } from '../lib/dates'
+import { formatBoardDate, formatTime, localDay, minutesOf, parseISO, shiftISO, toISO, todayISO } from '../lib/dates'
 import { uid } from '../lib/id'
 import { habitDone, isHabitDue } from '../lib/habits'
 import { linkedGoalId } from '../lib/goal-engine'
@@ -92,7 +93,7 @@ export function Today({ go }: { go: (r: Route) => void }) {
   const nowTaskId = nowTask?.id ?? openMove?.taskId
 
   const inbox = state.tasks.filter((t) => !t.completed && t.listId === 'inbox' && !t.due && !t.decision && !t.waitingOn)
-  const leftover = state.tasks.filter((t) => !t.completed && t.due === yesterday)
+  const leftover = unfinishedYesterday(state, today, yesterday)
   const decisions = [
     ...state.tasks.filter((t) => t.decision && !t.completed),
     ...pendingDecisions(state.projectDecisions),
@@ -133,8 +134,10 @@ export function Today({ go }: { go: (r: Route) => void }) {
 
   const savePlan = (patch: Partial<typeof plan>) => {
     upsertDayPlan(today, { ...plan, ...patch })
-    if (patch.mission !== undefined) upsertJournal(today, { shortTermGoal: patch.mission })
   }
+
+  const systemsDone = habits.every((h) => habitDone(h, state.habitLogs, today))
+  const launchSettled = launched && systemsDone
 
   const addMove = (title: string, taskId?: string) => {
     if (plan.moves.length >= MAX_MOVES) return
@@ -240,7 +243,7 @@ export function Today({ go }: { go: (r: Route) => void }) {
           <div className="board-head-main">
             <span className="today-num">{date.getDate()}</span>
             <div>
-              <p className="today-dow">{date.toLocaleDateString(undefined, { weekday: 'short', month: 'long' }).toUpperCase()}</p>
+              <p className="today-dow">{formatBoardDate(date)}</p>
               <p className="board-hello">{sephoHello(state.settings.name)}</p>
             </div>
           </div>
@@ -249,7 +252,7 @@ export function Today({ go }: { go: (r: Route) => void }) {
           <DayClock compact />
           <button className="today-focus hud-frame" onClick={() => go('focus')}>
             <span className="kicker">{timer.running ? 'Focusing' : 'Focus'}</span>
-            <b>{formatRemain(timer.remaining)}</b>
+            <b>{timer.running ? formatRemain(timer.remaining) : 'Idle'}</b>
           </button>
           {plan.moves.length ? (
             <p className="board-progress" aria-label={`${finishedMoves.length} of ${MAX_MOVES} moves done`}>
@@ -267,6 +270,27 @@ export function Today({ go }: { go: (r: Route) => void }) {
             High-IQ window. Mission, type-1 decisions, and the first move — until {formatTime(hhmmFromMinutes(iqEnd))}.
           </p>
         ) : null}
+      </header>
+
+      <section className={`board-morning hud-frame${launched ? ' is-launched' : ''}`}>
+        <p className="board-label">{launchSettled ? 'Morning launch · done' : launched ? 'Morning launch · systems' : 'Morning launch'}</p>
+        <MorningRoutine date={today} compact />
+        {habits.length > 0 ? (
+          <ul className="today-rituals board-systems">
+            {habits.map((h) => {
+              const on = habitDone(h, state.habitLogs, today)
+              return (
+                <li key={h.id}>
+                  <Check on={on} onClick={() => setHabitCount(h.id, today, on ? 0 : h.target)} label={h.name} />
+                  <span className={on ? 'muted' : undefined}>{h.name}</span>
+                </li>
+              )
+            })}
+          </ul>
+        ) : null}
+      </section>
+
+      <section className="board-mission hud-frame">
         <label className="board-mission-line">
           <span className="board-label">Mission</span>
           {closed ? (
@@ -309,11 +333,6 @@ export function Today({ go }: { go: (r: Route) => void }) {
             {!closed && !plan.ifThen?.trim() ? <p className="muted">One if-then for the day.</p> : null}
           </label>
         )}
-      </header>
-
-      <section className={`board-morning hud-frame${launched ? ' is-launched' : ''}`}>
-        <p className="board-label">{launched ? 'Morning launch · done' : 'Morning launch'}</p>
-        <MorningRoutine date={today} compact />
       </section>
 
       <section className="board-now hud-frame">
@@ -454,6 +473,30 @@ export function Today({ go }: { go: (r: Route) => void }) {
           Three moves
           {plan.moves.length ? ` · ${finishedMoves.length}/${plan.moves.length} done` : ''}
         </p>
+        {leftover.length ? (
+          <div className="yesterday-roll">
+            <p className="board-label">Unfinished yesterday</p>
+            {leftover.map((row) => (
+              <button
+                key={row.key}
+                className="board-line"
+                type="button"
+                onClick={() => {
+                  if (row.taskId) {
+                    const task = state.tasks.find((t) => t.id === row.taskId)
+                    if (task) {
+                      promote(task)
+                      return
+                    }
+                  }
+                  addMove(row.title, row.taskId)
+                }}
+              >
+                {row.title} — add to today’s three
+              </button>
+            ))}
+          </div>
+        ) : null}
         <ol className="move-list">
           {plan.moves.map((m, i) => {
             const booked = eventForMove(m, timedToday)
@@ -485,16 +528,6 @@ export function Today({ go }: { go: (r: Route) => void }) {
               Pull from critical path
             </button>
           </p>
-        ) : null}
-        {leftover.length ? (
-          <div className="yesterday-roll">
-            <p className="board-label">Unfinished yesterday</p>
-            {leftover.slice(0, 5).map((t) => (
-              <button key={t.id} className="board-line" type="button" onClick={() => promote(t)}>
-                {t.title} — add to today’s three
-              </button>
-            ))}
-          </div>
         ) : null}
       </section>
 
@@ -537,24 +570,6 @@ export function Today({ go }: { go: (r: Route) => void }) {
             </div>
           ))
         )}
-      </section>
-
-      <section className="board-systems hud-frame">
-        <button className="board-label as-btn" onClick={() => go('habits')}>
-          Daily systems
-        </button>
-        <ul className="today-rituals">
-          {habits.map((h) => {
-            const on = habitDone(h, state.habitLogs, today)
-            return (
-              <li key={h.id}>
-                <Check on={on} onClick={() => setHabitCount(h.id, today, on ? 0 : h.target)} label={h.name} />
-                <span className={on ? 'muted' : undefined}>{h.name}</span>
-              </li>
-            )
-          })}
-          {habits.length === 0 ? <li className="today-empty">No systems scheduled.</li> : null}
-        </ul>
       </section>
       </div>
 
