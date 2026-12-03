@@ -69,7 +69,8 @@ export function Today({ go }: { go: (r: Route) => void }) {
   const date = parseISO(today)
   const clock = nowMinutes()
   const plan = planFor(state, today)
-  const highIq = isHighIqWindow(clock, highIqEndMinutes(state.settings))
+  const iqEnd = highIqEndMinutes(state.settings)
+  const highIq = isHighIqWindow(clock, iqEnd)
   const closed = Boolean(plan.shutdownAt)
 
   const events = mergeCalendars(state.events, gcal.events)
@@ -261,7 +262,9 @@ export function Today({ go }: { go: (r: Route) => void }) {
           ) : null}
         </div>
         {highIq && !closed ? (
-          <p className="board-iq">High-IQ window. Mission, type-1 decisions, and the first move — before lunch.</p>
+          <p className="board-iq">
+            High-IQ window. Mission, type-1 decisions, and the first move — until {formatTime(hhmmFromMinutes(iqEnd))}.
+          </p>
         ) : null}
         <label className="board-mission-line">
           <span className="board-label">Mission</span>
@@ -302,6 +305,7 @@ export function Today({ go }: { go: (r: Route) => void }) {
                 placeholder="If that happens, then I will…"
               />
             )}
+            {!closed && !plan.ifThen?.trim() ? <p className="muted">One if-then for the day.</p> : null}
           </label>
         )}
       </header>

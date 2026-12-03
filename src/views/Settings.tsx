@@ -128,7 +128,7 @@ export function Settings() {
               ))}
             </select>
           </Field>
-          <p className="muted">Peak effortful work before this hour. Morning types keep noon. Evening types slide it later.</p>
+          <p className="muted">When the high-IQ banner drops. Default noon. Slide it if your hard thinking comes later.</p>
         </section>
 
         <section className="card stack">

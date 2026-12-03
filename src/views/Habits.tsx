@@ -70,7 +70,8 @@ export function Habits() {
                   </button>
                 </div>
                 <p className="muted">
-                  {streak} day streak · {week.done}/{week.due || 0} this week
+                  {week.done}/{week.due || 0} this week
+                  {streak ? ` · ${streak} in a row` : ''}
                 </p>
                 <div className="row" style={{ margin: '12px 0' }}>
                   {Array.from({ length: 7 }, (_, i) => {
