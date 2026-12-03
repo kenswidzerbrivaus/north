@@ -1733,12 +1733,19 @@ html.matrix-gate body {
 
 .move-title {
   flex: 1;
+  min-width: 0;
   border: 0;
   background: transparent;
   color: inherit;
   text-align: left;
   font: inherit;
   padding: 0;
+}
+
+.move-drop {
+  flex-shrink: 0;
+  min-width: 28px;
+  padding: 0 6px;
 }
 
 .move-n {

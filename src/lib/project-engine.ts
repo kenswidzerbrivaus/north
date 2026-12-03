@@ -319,6 +319,19 @@ export function dropMilestoneChain(
   return { milestones: next, removed: prev }
 }
 
+/** Undo an accidental Mark complete: this step is current again, later auto-advanced steps go back to upcoming. */
+export function reopenMilestone(milestones: ProjectMilestone[], id: string, now: string): ProjectMilestone[] {
+  const prev = milestones.find((m) => m.id === id)
+  if (!prev || prev.status !== 'complete') return milestones
+  return milestones.map((m) => {
+    if (m.id === id) return { ...m, status: 'current' as const, actualEnd: undefined, updatedAt: now }
+    if (m.projectId === prev.projectId && m.status === 'current' && m.sortOrder > prev.sortOrder) {
+      return { ...m, status: 'upcoming' as const, updatedAt: now }
+    }
+    return m
+  })
+}
+
 export function waitingEffective(w: WaitingOn, from = todayISO()): WaitingOn['status'] {
   if (w.status === 'received' || w.status === 'cancelled') return w.status
   if (w.dueAt && w.dueAt < from) return 'overdue'

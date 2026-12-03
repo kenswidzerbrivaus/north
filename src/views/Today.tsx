@@ -56,9 +56,9 @@ function blockRemain(endMin: number, clockMin: number) {
 }
 
 export function Today({ go }: { go: (r: Route) => void }) {
-  const { state, updateTask, setHabitCount, addTask, addEvent, resolveDecision, resolveWaiting, upsertDayPlan, upsertJournal } =
+  const { state, updateTask, toggleTask, setHabitCount, addTask, addEvent, resolveDecision, resolveWaiting, upsertDayPlan, upsertJournal } =
     useStore()
-  const [cont, setCont] = useState<string | null>(null)
+  const [cont, setCont] = useState<{ taskId: string; moveId?: string } | null>(null)
   const [quick, setQuick] = useState('')
   const [kind, setKind] = useState<CaptureKind>('inbox')
   const [door, setDoor] = useState<DoorKind>('two')
@@ -166,9 +166,21 @@ export function Today({ go }: { go: (r: Route) => void }) {
     addMove(task.title, task.id)
   }
 
+  const reopenMove = (move: DayMove) => {
+    patchMove(move.id, { done: false })
+    if (move.taskId) {
+      const linked = state.tasks.find((t) => t.id === move.taskId)
+      if (linked?.completed) toggleTask(linked.id)
+    }
+  }
+
   const finishMove = (move: DayMove) => {
     patchMove(move.id, { done: true })
-    if (move.taskId) setCont(move.taskId)
+    if (move.taskId) setCont({ taskId: move.taskId, moveId: move.id })
+  }
+
+  const dropMove = (id: string) => {
+    savePlan({ moves: plan.moves.filter((m) => m.id !== id) })
   }
 
   const shutdown = () => {
@@ -396,7 +408,7 @@ export function Today({ go }: { go: (r: Route) => void }) {
                 className="btn-ghost"
                 onClick={() => {
                   if (liveBlock) {
-                    if (nowTaskId) setCont(nowTaskId)
+                    if (nowTaskId) setCont({ taskId: nowTaskId })
                     return
                   }
                   if (openMove) finishMove(openMove)
@@ -407,10 +419,10 @@ export function Today({ go }: { go: (r: Route) => void }) {
               </button>
               <button
                 className="btn-ghost"
-                onClick={() => nowTaskId && updateTask(nowTaskId, { blocked: true })}
+                onClick={() => nowTaskId && updateTask(nowTaskId, { blocked: !nowTask?.blocked })}
                 disabled={!nowTaskId}
               >
-                Blocked
+                {nowTask?.blocked ? 'Unblock' : 'Blocked'}
               </button>
               {openMove && !liveBlock && !nowMoveBlock && !closed ? (
                 <button className="btn-ghost" type="button" onClick={() => blockMove(openMove)}>
@@ -502,11 +514,18 @@ export function Today({ go }: { go: (r: Route) => void }) {
             const booked = eventForMove(m, timedToday)
             return (
               <li key={m.id} className={m.done ? 'is-done' : openMove?.id === m.id ? 'is-now' : ''}>
-                <Check on={m.done} onClick={() => (m.done ? patchMove(m.id, { done: false }) : finishMove(m))} label={m.title} />
-                <button type="button" className="move-title" onClick={() => !m.done && patchMove(m.id, { done: false })}>
-                  <span className="move-n">{i + 1}</span>
-                  {m.title}
-                </button>
+                <Check
+                  on={m.done}
+                  onClick={() => (m.done ? reopenMove(m) : finishMove(m))}
+                  label={m.done ? `Undo ${m.title}` : m.title}
+                />
+                <span className="move-n">{i + 1}</span>
+                <input
+                  className="move-title"
+                  value={m.title}
+                  aria-label={`Move ${i + 1} title`}
+                  onChange={(e) => patchMove(m.id, { title: e.target.value })}
+                />
                 {booked?.start ? (
                   <span className="move-when">{formatTime(booked.start)}</span>
                 ) : m.done || closed ? null : (
@@ -514,6 +533,9 @@ export function Today({ go }: { go: (r: Route) => void }) {
                     Put on clock
                   </button>
                 )}
+                <button className="btn-ghost move-drop" type="button" onClick={() => dropMove(m.id)} aria-label={`Remove ${m.title}`}>
+                  ×
+                </button>
               </li>
             )
           })}
@@ -646,7 +668,12 @@ export function Today({ go }: { go: (r: Route) => void }) {
         <section className="hud-frame board-sepho">
           <p className="board-label">Shutdown</p>
           {closed ? (
-            <p className="board-brief">Day closed. Tomorrow already has the leftover moves. Sleep is the next cognitive session — leave the work.</p>
+            <>
+              <p className="board-brief">Day closed. Tomorrow already has the leftover moves. Sleep is the next cognitive session — leave the work.</p>
+              <button className="btn-ghost" type="button" onClick={() => savePlan({ shutdownAt: '' })}>
+                Reopen the day
+              </button>
+            </>
           ) : (
             <>
               <p className="board-brief">
@@ -717,8 +744,17 @@ export function Today({ go }: { go: (r: Route) => void }) {
         ) : null}
       </aside>
 
-      {cont && state.tasks.find((t) => t.id === cont) ? (
-        <Continuance task={state.tasks.find((t) => t.id === cont)!} onClose={() => setCont(null)} />
+      {cont && state.tasks.find((t) => t.id === cont.taskId) ? (
+        <Continuance
+          task={state.tasks.find((t) => t.id === cont.taskId)!}
+          onClose={() => setCont(null)}
+          onCancel={() => {
+            if (cont.moveId) {
+              const move = plan.moves.find((m) => m.id === cont.moveId)
+              if (move?.done) patchMove(move.id, { done: false })
+            }
+          }}
+        />
       ) : null}
     </div>
   )

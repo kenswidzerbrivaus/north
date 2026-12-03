@@ -22,6 +22,7 @@ import {
   labelState,
   migrateProjectFocusLimit,
   parseMilestoneLines,
+  reopenMilestone,
 } from './project-engine'
 import { collapseDuplicateProjects } from './project-dupes'
 import { mergeStates } from './cloud-merge'
@@ -617,6 +618,26 @@ test('daysLeft is calendar-day based', () => {
   assert.equal(daysLeft('2026-09-17', '2026-09-17'), 0)
 })
 
+test('projects: reopen a completed step makes it current and parks the auto-advanced next', () => {
+  const a: ProjectMilestone = {
+    id: 'a',
+    projectId: 'p',
+    name: 'A',
+    owner: 'K',
+    status: 'complete',
+    criticalPath: true,
+    sortOrder: 0,
+    notes: '',
+    dependsOn: [],
+    actualEnd: '2026-12-03',
+  }
+  const b: ProjectMilestone = { ...a, id: 'b', name: 'B', status: 'current', sortOrder: 1, dependsOn: ['a'], actualEnd: undefined }
+  const next = reopenMilestone([a, b], 'a', '2026-12-03T12:00:00')
+  assert.equal(next.find((m) => m.id === 'a')?.status, 'current')
+  assert.equal(next.find((m) => m.id === 'a')?.actualEnd, undefined)
+  assert.equal(next.find((m) => m.id === 'b')?.status, 'upcoming')
+})
+
 function task(partial: Partial<Task> & Pick<Task, 'id' | 'title'>): Task {
   return {
     notes: '',
@@ -1195,6 +1216,11 @@ test('day plan: obstacle survives normalize', () => {
   const p = normalizeDayPlans([{ date: '2026-12-03', mission: 'Ship', obstacle: 'Bank packet stall', moves: [{ id: '1', title: 'A', eventId: 'e9', done: false }] }])
   assert.equal(p[0]?.obstacle, 'Bank packet stall')
   assert.equal(p[0]?.moves[0]?.eventId, 'e9')
+})
+
+test('day plan: empty shutdownAt reopens the day', () => {
+  const p = normalizeDayPlans([{ date: '2026-12-03', mission: 'Ship', shutdownAt: '', moves: [] }])
+  assert.equal(Boolean(p[0]?.shutdownAt), false)
 })
 
 test('day plan: unfinished yesterday surfaces skipped-shutdown moves and slipped tasks', () => {

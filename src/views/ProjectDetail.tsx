@@ -104,7 +104,15 @@ export function ProjectDetail({ project, onBack }: { project: Project; onBack: (
             <button className="btn-ghost" onClick={() => setComplete(true)}>
               Complete
             </button>
-          ) : null}
+          ) : (
+            <button
+              className="btn-ghost"
+              type="button"
+              onClick={() => store.updateProject(project.id, { state: 'active' }, { overrideCapacity: true })}
+            >
+              Reopen
+            </button>
+          )}
         </div>
       </header>
 
@@ -337,6 +345,13 @@ export function ProjectDetail({ project, onBack }: { project: Project; onBack: (
                           </label>
                         ) : null}
                       </div>
+                      {m.status === 'complete' && project.state !== 'complete' ? (
+                        <div className="row" style={{ marginTop: 6, flexWrap: 'wrap' }}>
+                          <button className="chip" type="button" onClick={() => store.updateMilestone(m.id, { status: 'current', actualEnd: undefined })}>
+                            Reopen step
+                          </button>
+                        </div>
+                      ) : null}
                       {m.status !== 'complete' && project.state !== 'complete' ? (
                         <div className="row" style={{ marginTop: 6, flexWrap: 'wrap' }}>
                           <button className="chip" type="button" onClick={() => store.updateMilestone(m.id, { status: 'complete', actualEnd: todayISO() })}>

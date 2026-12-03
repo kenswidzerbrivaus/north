@@ -12,7 +12,7 @@ import { nowISO, uid } from './lib/id'
 import { habitDupKey } from './lib/habits'
 import { collapseDuplicateRecords } from './lib/project-dupes'
 import { normalizeState } from './lib/normalize'
-import { applyMilestoneOrder, depsReady, dropMilestoneChain, isWorkingOn, migrateProjectFocusLimit } from './lib/project-engine'
+import { applyMilestoneOrder, depsReady, dropMilestoneChain, isWorkingOn, migrateProjectFocusLimit, reopenMilestone } from './lib/project-engine'
 import { readLink } from './lib/google-calendar'
 import { collapseDuplicateTasks, matchLinkedTask } from './lib/cal-sync'
 import { seedProjectBundle } from './lib/project-seed'
@@ -1225,7 +1225,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       updateMilestone: (id, next) =>
         patch((s) => {
           const prev = s.milestones.find((m) => m.id === id)
-          let milestones = s.milestones.map((m) => (m.id === id ? { ...m, ...next, updatedAt: nowISO() } : m))
+          const t = nowISO()
+          let milestones = s.milestones
+          if (prev?.status === 'complete' && next.status && next.status !== 'complete') {
+            milestones = reopenMilestone(milestones, id, t)
+          }
+          milestones = milestones.map((m) => (m.id === id ? { ...m, ...next, updatedAt: t } : m))
           if (next.status === 'complete' && prev && prev.status !== 'complete') {
             const siblings = milestones.filter((m) => m.projectId === prev.projectId).sort((a, b) => a.sortOrder - b.sortOrder)
             const hasCurrent = siblings.some((m) => m.id !== id && (m.status === 'current' || m.status === 'blocked'))

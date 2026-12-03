@@ -92,7 +92,7 @@ export function Check({ on, onClick, label }: { on: boolean; onClick: () => void
       data-on={on ? 'true' : 'false'}
       onClick={onClick}
       aria-pressed={on}
-      aria-label={label ?? (on ? 'Completed' : 'Mark complete')}
+      aria-label={label ?? (on ? 'Undo complete' : 'Mark complete')}
     >
       {on ? <Icon name="check" size={12} /> : null}
     </button>

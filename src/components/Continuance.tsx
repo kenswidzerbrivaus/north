@@ -13,9 +13,11 @@ function tomorrow() {
 export function Continuance({
   task,
   onClose,
+  onCancel,
 }: {
   task: Task
   onClose: () => void
+  onCancel?: () => void
 }) {
   const { toggleTask, addTask, addEvent } = useStore()
   const [when, setWhen] = useState(false)
@@ -24,6 +26,10 @@ export function Continuance({
   const [onCal, setOnCal] = useState(Boolean(task.eventId || task.dueTime || task.listId === 'calendar'))
 
   const complete = () => toggleTask(task.id)
+  const dismiss = () => {
+    onCancel?.()
+    onClose()
+  }
 
   const schedule = () => {
     complete()
@@ -61,14 +67,19 @@ export function Continuance({
   }
 
   return (
-    <Modal title="Continuance?" onClose={onClose} persist>
+    <Modal title="Continuance?" onClose={dismiss}>
       <p>
         <strong>{task.title}</strong>
       </p>
       {!when ? (
         <>
-          <p className="muted">Does this need a continuance on the schedule? The current item will still be marked complete.</p>
+          <p className="muted">
+            Accidental tap? Close this and the step stays open. Otherwise complete it, or put the next occurrence on the calendar.
+          </p>
           <div className="row" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+            <button type="button" className="btn-ghost" onClick={dismiss}>
+              Still working on this
+            </button>
             <button
               type="button"
               className="btn-ghost"
@@ -100,6 +111,9 @@ export function Continuance({
           <div className="row" style={{ justifyContent: 'flex-end' }}>
             <button type="button" className="btn-ghost" onClick={() => setWhen(false)}>
               Back
+            </button>
+            <button type="button" className="btn-ghost" onClick={dismiss}>
+              Still working on this
             </button>
             <button type="button" className="btn" onClick={schedule}>
               Complete and schedule
