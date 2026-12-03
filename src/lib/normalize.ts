@@ -1,3 +1,4 @@
+import { normalizeDayPlans } from './day-plan'
 import { colorFromKey } from './types'
 import type { JournalEntry, State } from './types'
 
@@ -54,6 +55,7 @@ export function normalizeState(state: State): State {
       updatedAt: n.updatedAt || n.createdAt || '',
     })),
     goals: arr(state.goals),
+    dayPlans: normalizeDayPlans(state.dayPlans),
     journal: arr(state.journal).map(
       (j): JournalEntry => ({
         ...j,

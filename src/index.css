@@ -1553,9 +1553,11 @@ html.sepho .daily-box {
   grid-template-columns: 1.12fr 0.88fr;
   grid-template-areas:
     'head head'
-    'morning command'
+    'mission command'
     'now command'
-    'queue command'
+    'moves command'
+    'clock command'
+    'inbox capture'
     'systems capture';
   gap: 10px;
 }
@@ -1569,8 +1571,18 @@ html.sepho .daily-box {
   padding: 16px 18px;
 }
 
-.board-head .today-quote {
+.board-head .today-quote,
+.board-iq {
   grid-column: 1 / -1;
+}
+
+.board-iq {
+  margin: 0;
+  font-family: 'Share Tech Mono', ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffb347;
 }
 
 .board-head-main {
@@ -1696,6 +1708,11 @@ html.sepho .daily-box {
   }
 }
 
+.board-mission {
+  grid-area: mission;
+  padding: 12px 14px 14px;
+}
+
 .board-morning {
   grid-area: morning;
   padding: 12px 14px 14px;
@@ -1704,6 +1721,21 @@ html.sepho .daily-box {
 .board-now {
   grid-area: now;
   padding: 14px 16px;
+}
+
+.board-clock {
+  grid-area: clock;
+  padding: 14px 16px;
+}
+
+.board-moves {
+  grid-area: moves;
+  padding: 14px 16px;
+}
+
+.board-inbox {
+  grid-area: inbox;
+  padding: 12px 14px 14px;
 }
 
 .board-queues {
@@ -1822,6 +1854,55 @@ html.sepho .daily-box {
   border-bottom: 1px dotted rgba(110, 231, 255, 0.2);
   font-family: 'Share Tech Mono', ui-monospace, monospace;
   font-size: 13px;
+}
+
+.move-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.move-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px dotted rgba(110, 231, 255, 0.2);
+}
+
+.move-list li.is-done .move-title {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.move-title {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  padding: 0;
+}
+
+.move-n {
+  display: inline-block;
+  width: 1.4em;
+  font-family: 'Share Tech Mono', ui-monospace, monospace;
+  color: #6ee7ff;
+}
+
+.inbox-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px dotted rgba(110, 231, 255, 0.2);
+}
+
+.yesterday-roll {
+  margin-top: 12px;
 }
 
 .exec-queue li.is-done {
@@ -2628,9 +2709,11 @@ html.sepho .date-pop {
     grid-template-columns: 1fr;
     grid-template-areas:
       'head'
+      'mission'
       'now'
-      'queue'
-      'morning'
+      'moves'
+      'clock'
+      'inbox'
       'systems'
       'capture'
       'command';
@@ -3793,10 +3876,12 @@ html.sepho .date-pop {
   .board {
     grid-template-areas:
       'head'
+      'mission'
       'now'
+      'moves'
       'capture'
-      'queue'
-      'morning'
+      'clock'
+      'inbox'
       'systems'
       'command';
     gap: 8px;
@@ -3857,6 +3942,10 @@ html.sepho .date-pop {
   .board-now,
   .board-queue,
   .board-morning,
+  .board-mission,
+  .board-moves,
+  .board-clock,
+  .board-inbox,
   .board-systems,
   .board-capture,
   .board-command .hud-frame {

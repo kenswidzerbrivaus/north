@@ -25,6 +25,7 @@ import {
 } from './project-engine'
 import { collapseDuplicateProjects } from './project-dupes'
 import { mergeStates } from './cloud-merge'
+import { currentBlock, firstOpenMove, isHighIqWindow, isWeekCloseDay, nextBlock, normalizeDayPlans } from './day-plan'
 import { cloudAction } from './sync-policy'
 import { formatJournalArchive, journalHasWriting, pickJournalDraft } from './journal-draft'
 import { countWords, escapeHtml, looksLikeHtml, plainPreview, sanitizeNoteHtml, toEditorHtml } from './note-body'
@@ -1107,4 +1108,57 @@ test('projects: unique steps on a duplicate copy move onto the keeper', () => {
   assert.equal(next.projects[0]?.id, 'new')
   assert.equal(next.milestones.length, 2)
   assert.ok(next.milestones.some((m) => m.name === 'Buy the truck' && m.projectId === 'new'))
+})
+
+test('day plan: calendar block beats an overdue task for Now', () => {
+  const events = [
+    { id: 'e1', title: 'Deep work', notes: '', date: '2026-12-03', start: '10:00', end: '12:00', allDay: false, color: '#fff', location: '' },
+    { id: 'e2', title: 'Later', notes: '', date: '2026-12-03', start: '15:00', end: '16:00', allDay: false, color: '#fff', location: '' },
+  ]
+  assert.equal(currentBlock(events, 10 * 60 + 15)?.id, 'e1')
+  assert.equal(currentBlock(events, 9 * 60), undefined)
+  assert.equal(nextBlock(events, 12 * 60)?.id, 'e2')
+})
+
+test('day plan: three moves max and week close on Sunday when week starts Monday', () => {
+  const p = normalizeDayPlans([
+    { date: '2026-12-03', mission: 'Ship the OS', moves: [{ id: '1', title: 'A', done: false }, { id: '2', title: 'B', done: true }, { id: '3', title: 'C', done: false }, { id: '4', title: 'D', done: false }] },
+  ])
+  assert.equal(p[0]?.moves.length, 3)
+  assert.equal(firstOpenMove(p[0]!)?.title, 'A')
+  assert.equal(isHighIqWindow(11 * 60), true)
+  assert.equal(isHighIqWindow(13 * 60), false)
+  assert.equal(isWeekCloseDay(new Date(2026, 11, 6), 1), true) // Sunday
+  assert.equal(isWeekCloseDay(new Date(2026, 11, 4), 1), false)
+})
+
+test('day plan: capture stays off the calendar until promoted', () => {
+  const n = normalizeState({
+    version: 1,
+    lists: [],
+    tasks: [],
+    events: [],
+    habits: [],
+    habitLogs: [],
+    notes: [],
+    goals: [],
+    journal: [],
+    sessions: [],
+    settings: {} as never,
+    projects: [],
+    milestones: [],
+    workstreams: [],
+    projectDecisions: [],
+    blockers: [],
+    waitingOnItems: [],
+    projectActivity: [],
+    goalCycles: [],
+    goalCheckpoints: [],
+    goalMovers: [],
+    goalReviews: [],
+    envActions: [],
+    northStars: [],
+  } as never)
+  assert.ok(Array.isArray(n.dayPlans))
+  assert.equal(n.dayPlans.length, 0)
 })

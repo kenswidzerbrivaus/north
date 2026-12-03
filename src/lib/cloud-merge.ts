@@ -1,4 +1,5 @@
 import { collapseDuplicateTasks } from './cal-sync'
+import { mergeDayPlans } from './day-plan'
 import { collapseDuplicateRecords } from './project-dupes'
 import type { State } from './types'
 
@@ -121,6 +122,7 @@ export function mergeStates(local: State, remote: State): State {
     notes: mergeById(local.notes, remote.notes, preferLocal),
     goals: mergeById(local.goals, remote.goals, preferLocal),
     journal: mergeJournal(local.journal, remote.journal, preferLocal),
+    dayPlans: mergeDayPlans(local.dayPlans, remote.dayPlans, preferLocal),
     sessions: mergeById(local.sessions, remote.sessions, preferLocal),
     projects: mergeById(local.projects, remote.projects, preferLocal),
     milestones: mergeById(local.milestones, remote.milestones, preferLocal),
@@ -159,6 +161,7 @@ export function workFingerprint(state: State) {
     goalMovers: state.goalMovers,
     northStars: state.northStars,
     journal: state.journal,
+    dayPlans: state.dayPlans,
     habits: state.habits,
     habitLogs: state.habitLogs,
   })

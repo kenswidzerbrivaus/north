@@ -68,6 +68,9 @@ export function travisBrief(state: State) {
   else if (s.projects.find((p) => /at risk|critical|blocked/i.test(p))) bits.push('One or more projects are off the happy path.')
   else bits.push('Board is clear of critical exceptions.')
   if (s.open[0]) bits.push(`Highest-value item today: ${s.open[0]}.`)
+  const plan = state.dayPlans?.find((p) => p.date === s.today)
+  const move = plan?.moves.find((m) => !m.done)
+  if (move) bits.push(`Move 1: ${move.title}.`)
   return bits.join(' ')
 }
 

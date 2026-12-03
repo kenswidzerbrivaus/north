@@ -29,6 +29,7 @@ import type {
   NorthStar,
   GoalReview,
   Habit,
+  DayPlan,
   JournalEntry,
   List,
   Note,
@@ -150,6 +151,7 @@ export function freshState(): State {
       },
     ],
     journal: [],
+    dayPlans: [],
     sessions: [],
     settings: defaultSettings(),
     goalCycles: [],
@@ -192,6 +194,7 @@ function blankState(): State {
     notes: [],
     goals: [],
     journal: [],
+    dayPlans: [],
     sessions: [],
     settings: defaultSettings(),
     savedAt: 0,
@@ -361,6 +364,7 @@ export type Store = {
   addEnvAction: (input: Omit<EnvironmentAction, 'id' | 'done'> & { done?: boolean }) => string
   updateEnvAction: (id: string, patch: Partial<EnvironmentAction>) => void
   upsertJournal: (date: string, patch: Partial<JournalEntry>) => void
+  upsertDayPlan: (date: string, patch: Partial<DayPlan>) => void
   logSession: (session: Omit<FocusSession, 'id'>) => void
   updateSettings: (patch: Partial<Settings>) => void
   setGoogleClientId: (id: string) => void
@@ -969,6 +973,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           return {
             ...s,
             journal: s.journal.map((j) => (j.date === date ? { ...j, ...next, updatedAt: nowISO() } : j)),
+          }
+        }),
+      upsertDayPlan: (date, next) =>
+        patch((s) => {
+          const existing = s.dayPlans.find((p) => p.date === date)
+          const plan: DayPlan = {
+            date,
+            mission: '',
+            moves: [],
+            ...existing,
+            ...next,
+          }
+          return {
+            ...s,
+            dayPlans: [plan, ...s.dayPlans.filter((p) => p.date !== date)].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 45),
           }
         }),
       logSession: (session) =>

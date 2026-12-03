@@ -3,19 +3,28 @@ import { DayClock } from '../components/DayClock'
 import { Continuance } from '../components/Continuance'
 import { Check } from '../components/ui'
 import { hhmmFromMinutes, roundDown5, stashCalGap } from '../lib/cal-gap'
-import { formatTime, minutesOf, parseISO, shiftISO, todayISO } from '../lib/dates'
-import { sortTasksChronological } from '../lib/task-sort'
+import {
+  currentBlock,
+  firstOpenMove,
+  isHighIqWindow,
+  isWeekCloseDay,
+  MAX_MOVES,
+  nextBlock,
+  planFor,
+  suggestedMoves,
+} from '../lib/day-plan'
+import { formatTime, localDay, minutesOf, parseISO, shiftISO, toISO, todayISO } from '../lib/dates'
+import { uid } from '../lib/id'
 import { habitDone, isHabitDue } from '../lib/habits'
 import { linkedGoalId } from '../lib/goal-engine'
-import { exceptions, pendingDecisions, pickNow } from '../lib/project-engine'
-import { quoteForDate } from '../lib/quotes'
+import { exceptions, pendingDecisions } from '../lib/project-engine'
 import { mergeCalendars, useGoogleCalendar } from '../google'
-import type { Route, Task } from '../lib/types'
+import type { DayMove, DoorKind, Route, Task } from '../lib/types'
 import { useStore } from '../store'
 import { formatRemain, useTimer } from '../timer'
 import { MorningRoutine } from './MorningRoutine'
 
-type CaptureKind = 'task' | 'note' | 'event' | 'delegate' | 'decision'
+type CaptureKind = 'inbox' | 'move' | 'decision' | 'wait'
 
 function sephoHello(name: string) {
   const h = new Date().getHours()
@@ -33,94 +42,69 @@ function nowMinutes() {
 }
 
 export function Today({ go }: { go: (r: Route) => void }) {
-  const { state, updateTask, toggleTask, setHabitCount, addTask, addNote, addEvent, resolveDecision, resolveWaiting } = useStore()
+  const { state, updateTask, setHabitCount, addTask, resolveDecision, resolveWaiting, upsertDayPlan, upsertJournal } =
+    useStore()
   const [cont, setCont] = useState<string | null>(null)
+  const [quick, setQuick] = useState('')
+  const [kind, setKind] = useState<CaptureKind>('inbox')
+  const [door, setDoor] = useState<DoorKind>('two')
   const gcal = useGoogleCalendar()
   const timer = useTimer()
   const today = todayISO()
   const yesterday = shiftISO(today, -1)
   const date = parseISO(today)
-  const quote = quoteForDate(today)
-  const [quick, setQuick] = useState('')
-  const [kind, setKind] = useState<CaptureKind>('task')
-
   const clock = nowMinutes()
+  const plan = planFor(state, today)
+  const highIq = isHighIqWindow(clock)
+  const closed = Boolean(plan.shutdownAt)
+
   const events = mergeCalendars(state.events, gcal.events)
     .filter((e) => e.date === today)
-    .sort((a, b) => (a.start ?? '00:00').localeCompare(b.start ?? '00:00') || a.title.localeCompare(b.title))
+    .sort((a, b) => (a.start ?? '99:99').localeCompare(b.start ?? '99:99') || a.title.localeCompare(b.title))
 
-  const todayTasks = state.tasks.filter((t) => t.due === today || (!t.completed && t.due && t.due < today && !t.googleId && t.listId !== 'calendar'))
+  const liveBlock = currentBlock(events, clock)
+  const upcoming = nextBlock(events, clock)
+  const openMove = firstOpenMove(plan)
 
-  const linked = new Set(events.flatMap((e) => [e.id, e.googleId].filter(Boolean) as string[]))
+  const nowTask = liveBlock
+    ? state.tasks.find((t) => t.eventId === liveBlock.id || (liveBlock.googleId && t.googleId === liveBlock.googleId && t.due === today))
+    : openMove?.taskId
+      ? state.tasks.find((t) => t.id === openMove.taskId)
+      : undefined
 
-  const queue = useMemo(() => {
-    const rows: {
-      id: string
-      title: string
-      time?: string
-      done: boolean
-      blocked: boolean
-      kind: 'task' | 'event'
-      taskId?: string
-    }[] = []
-    for (const e of events) {
-      const task = state.tasks.find((t) => t.eventId === e.id || (e.googleId && t.googleId === e.googleId && t.due === today))
-      rows.push({
-        id: e.id,
-        title: e.title,
-        time: e.allDay || !e.start ? undefined : e.start,
-        done: Boolean(task?.completed),
-        blocked: Boolean(task?.blocked),
-        kind: 'event',
-        taskId: task?.id,
-      })
-    }
-    for (const t of todayTasks) {
-      if (t.eventId && linked.has(t.eventId)) continue
-      if (t.googleId && linked.has(t.googleId)) continue
-      if (t.decision || t.waitingOn) continue
-      rows.push({
-        id: t.id,
-        title: t.title,
-        time: t.dueTime,
-        done: t.completed,
-        blocked: Boolean(t.blocked),
-        kind: 'task',
-        taskId: t.id,
-      })
-    }
-    return rows.sort((a, b) => (a.time ?? '00:00').localeCompare(b.time ?? '00:00') || a.title.localeCompare(b.title))
-  }, [events, linked, state.tasks, today, todayTasks])
+  const nowTitle = liveBlock?.title ?? openMove?.title
+  const nowTaskId = nowTask?.id ?? openMove?.taskId
 
-  const openWork = queue.filter((r) => !r.done && !r.blocked)
-  const nowPick = pickNow(state, clock)
-  const nowRow =
-    openWork.find((r) => r.taskId && r.taskId === timer.taskId) ??
-    (nowPick?.taskId ? openWork.find((r) => r.taskId === nowPick.taskId) : undefined) ??
-    openWork.find((r) => r.time && minutesOf(r.time) <= clock) ??
-    openWork[0]
-  const nowFallback = !nowRow && nowPick
-    ? { id: nowPick.id, title: nowPick.title, done: false, blocked: false, kind: 'task' as const, taskId: nowPick.taskId, time: nowPick.time }
-    : null
-  const nowShow = nowRow ?? nowFallback
-  const nowProject = nowPick?.projectName
-
-  const overdue = state.tasks.filter((t) => !t.completed && t.due && t.due < today && !t.googleId).length
+  const inbox = state.tasks.filter((t) => !t.completed && t.listId === 'inbox' && !t.due && !t.decision && !t.waitingOn)
+  const leftover = state.tasks.filter((t) => !t.completed && t.due === yesterday)
   const decisions = [
     ...state.tasks.filter((t) => t.decision && !t.completed),
     ...pendingDecisions(state.projectDecisions),
-  ]
-  const blocked = state.tasks.filter((t) => t.blocked && !t.completed)
+  ].slice(0, 5)
   const waiting = [
-    ...state.tasks.filter((t) => t.waitingOn && !t.completed).map((t) => ({ id: t.id, person: t.waitingOn!, title: t.title, projectId: t.projectId, kind: 'task' as const })),
+    ...state.tasks
+      .filter((t) => t.waitingOn && !t.completed)
+      .map((t) => ({ id: t.id, person: t.waitingOn!, title: t.title, projectId: t.projectId, kind: 'task' as const })),
     ...state.waitingOnItems
       .filter((w) => w.status === 'open' || w.status === 'overdue')
       .map((w) => ({ id: w.id, person: w.person, title: w.deliverable, projectId: w.projectId, kind: 'wait' as const })),
-  ]
-  const attn = exceptions(state)
-  const exec = Math.round((queue.filter((r) => r.done).length / Math.max(1, queue.length)) * 100)
+  ].slice(0, 5)
+  const attn = exceptions(state).slice(0, 3)
+  const weekClose = isWeekCloseDay(date, state.settings.weekStartsOn)
+  const weekStart = (() => {
+    const d = new Date(date)
+    const back = (d.getDay() - state.settings.weekStartsOn + 7) % 7
+    d.setDate(d.getDate() - back)
+    return d
+  })()
+  const weekStartISO = toISO(weekStart)
+  const weekFocus = Math.round(
+    state.sessions
+      .filter((s) => s.mode === 'focus' && localDay(s.endedAt) >= weekStartISO && localDay(s.endedAt) <= today)
+      .reduce((n, s) => n + s.seconds, 0) / 60,
+  )
 
-  const habits = (() => {
+  const habits = useMemo(() => {
     const seen = new Set<string>()
     return state.habits.filter((h) => {
       if (h.archived || !isHabitDue(h, date)) return false
@@ -129,40 +113,75 @@ export function Today({ go }: { go: (r: Route) => void }) {
       if (key) seen.add(key)
       return true
     })
-  })()
+  }, [date, state.habits])
 
-  const nextTimed = events.find((e) => e.start && minutesOf(e.start) > clock)
-  const opening = nextTimed?.start ? minutesOf(nextTimed.start) - clock : 24 * 60 - clock
-  const sephoLine =
-    opening > 20
-      ? `You have a ${opening}-minute opening${nextTimed ? ` until ${nextTimed.title}` : ' before day close'}. Recommend deep work on the current objective.`
-      : nextTimed
-        ? `Next block is ${nextTimed.title} in ${opening} minutes. Prep now.`
-        : 'Queue is clear. Recover or pull the next objective.'
+  const savePlan = (patch: Partial<typeof plan>) => {
+    upsertDayPlan(today, { ...plan, ...patch })
+    if (patch.mission !== undefined) upsertJournal(today, { shortTermGoal: patch.mission })
+  }
+
+  const addMove = (title: string, taskId?: string) => {
+    if (plan.moves.length >= MAX_MOVES) return
+    savePlan({ moves: [...plan.moves, { id: uid(), title, taskId, done: false }] })
+  }
+
+  const patchMove = (id: string, next: Partial<DayMove>) => {
+    savePlan({ moves: plan.moves.map((m) => (m.id === id ? { ...m, ...next } : m)) })
+  }
 
   const capture = () => {
     const title = quick.trim()
     if (!title) return
-    if (kind === 'note') addNote(title)
-    else if (kind === 'event') addEvent({ title, date: today, allDay: true })
-    else if (kind === 'delegate') {
+    if (kind === 'move') addMove(title)
+    else if (kind === 'decision') addTask({ title, decision: true, door, listId: 'inbox' }, { calendar: false })
+    else if (kind === 'wait') {
       const [who, rest] = title.split(/—|-/).map((s) => s.trim())
-      addTask({ title, due: today, waitingOn: rest ? who : title })
-    } else if (kind === 'decision') addTask({ title, due: today, decision: true })
-    else addTask({ title, due: today })
+      addTask({ title, waitingOn: rest ? who : title, listId: 'inbox' }, { calendar: false })
+    } else addTask({ title, listId: 'inbox' }, { calendar: false })
     setQuick('')
   }
 
-  const markNow = (patch: Partial<Task>) => {
-    if (nowShow?.taskId) updateTask(nowShow.taskId, patch)
+  const promote = (task: Task) => {
+    if (plan.moves.length >= MAX_MOVES) return
+    updateTask(task.id, { due: today })
+    addMove(task.title, task.id)
+  }
+
+  const finishMove = (move: DayMove) => {
+    patchMove(move.id, { done: true })
+    if (move.taskId) setCont(move.taskId)
+  }
+
+  const shutdown = () => {
+    const leftoverMoves = plan.moves.filter((m) => !m.done).map((m) => m.title)
+    const doneMoves = plan.moves.filter((m) => m.done).map((m) => m.title)
+    upsertJournal(today, {
+      actionsToday: doneMoves.join('\n'),
+      actionsTomorrow: leftoverMoves.join('\n') || state.journal.find((j) => j.date === today)?.actionsTomorrow || '',
+    })
+    const tomorrow = shiftISO(today, 1)
+    if (leftoverMoves.length) {
+      upsertDayPlan(tomorrow, {
+        date: tomorrow,
+        mission: plan.mission,
+        moves: leftoverMoves.map((title) => ({ id: uid(), title, done: false })),
+      })
+    }
+    savePlan({ shutdownAt: new Date().toISOString() })
+  }
+
+  const fillSuggested = () => {
+    if (plan.moves.length) return
+    savePlan({ moves: suggestedMoves(state, today).map((title) => ({ id: uid(), title, done: false })) })
   }
 
   return (
-    <div className="board">
+    <div className="board board-os">
       <header className="board-head hud-frame">
         <div>
           <p className="sepho-sys">
-            SEPHO // {gcal.connected ? 'CAL.LINKED' : 'CAL.LOCAL'} // {timer.running ? 'FOCUS.LIVE' : 'FOCUS.STANDBY'}
+            SEPHO // {gcal.connected ? 'CAL.LINKED' : 'CAL.LOCAL'} // {closed ? 'DAY.CLOSED' : highIq ? 'HIGH-IQ' : 'OPS'} //{' '}
+            {timer.running ? 'FOCUS.LIVE' : 'FOCUS.STANDBY'}
           </p>
           <div className="board-head-main">
             <span className="today-num">{date.getDate()}</span>
@@ -173,46 +192,198 @@ export function Today({ go }: { go: (r: Route) => void }) {
           </div>
         </div>
         <div className="board-readouts">
-          <div>
-            <span className="kicker">Execution</span>
-            <b>{exec}%</b>
-          </div>
-          <DayClock />
           <DayClock compact />
           <button className="today-focus hud-frame" onClick={() => go('focus')}>
-            <span className="kicker">{timer.running ? 'Reactor' : 'Focus // Standby'}</span>
+            <span className="kicker">{timer.running ? 'Reactor' : 'Focus'}</span>
             <b>{formatRemain(timer.remaining)}</b>
           </button>
         </div>
-        <p className="today-quote">
-          “{quote.text}” <cite>// {quote.by}</cite>
-        </p>
+        {highIq && !closed ? (
+          <p className="board-iq">High-IQ window. Mission, type-1 decisions, and the first move — before lunch.</p>
+        ) : null}
       </header>
 
-      <section className="board-morning hud-frame">
-        <p className="board-label">Morning launch</p>
-        <MorningRoutine date={today} compact />
+      <section className="board-mission hud-frame">
+        <p className="board-label">Mission // one outcome</p>
+        {closed ? (
+          <p className="now-star">{plan.mission || 'Day closed.'}</p>
+        ) : (
+          <input
+            className="input"
+            value={plan.mission}
+            onChange={(e) => savePlan({ mission: e.target.value })}
+            placeholder="If this day works, what is true tonight?"
+          />
+        )}
+      </section>
+
+      <section className="board-now hud-frame">
+        <p className="board-label">{liveBlock ? 'Now // on the clock' : 'Now // first open move'}</p>
+        {nowTitle ? (
+          <>
+            {nowTaskId ? <GoalContext taskId={nowTaskId} /> : null}
+            <p className="now-star">★ {nowTitle}</p>
+            {liveBlock?.start ? (
+              <p className="muted">
+                {formatTime(liveBlock.start)}
+                {liveBlock.end ? `–${formatTime(liveBlock.end)}` : ''}
+              </p>
+            ) : null}
+            <p className="now-clock">{formatRemain(timer.remaining)}</p>
+            <div className="row">
+              <button
+                className="btn"
+                onClick={() => {
+                  if (nowTaskId) timer.setTaskId(nowTaskId)
+                  timer.running ? timer.pause() : timer.start()
+                  if (!timer.running) go('focus')
+                }}
+              >
+                {timer.running ? 'Pause' : 'Enter focus'}
+              </button>
+              <button
+                className="btn-ghost"
+                onClick={() => {
+                  if (liveBlock) {
+                    if (nowTaskId) setCont(nowTaskId)
+                    return
+                  }
+                  if (openMove) finishMove(openMove)
+                }}
+                disabled={liveBlock ? !nowTaskId : !openMove}
+              >
+                Done
+              </button>
+              <button
+                className="btn-ghost"
+                onClick={() => nowTaskId && updateTask(nowTaskId, { blocked: true })}
+                disabled={!nowTaskId}
+              >
+                Blocked
+              </button>
+            </div>
+          </>
+        ) : (
+          <p className="today-empty">Set three moves. The first undone one is Now unless a calendar block is live.</p>
+        )}
+      </section>
+
+      <section className="board-clock hud-frame">
+        <p className="board-label">Clock // the calendar is the plan</p>
+        {events.filter((e) => e.start && !e.allDay).length === 0 ? (
+          <p className="today-empty">
+            No timed blocks.{' '}
+            <button
+              className="btn-ghost"
+              type="button"
+              onClick={() => {
+                stashCalGap({ date: today, start: hhmmFromMinutes(roundDown5(clock)), end: upcoming?.start })
+                go('calendar')
+              }}
+            >
+              Block the next hour
+            </button>
+          </p>
+        ) : (
+          <ol className="exec-queue">
+            {events
+              .filter((e) => e.start && !e.allDay)
+              .map((e) => {
+                const start = minutesOf(e.start!)
+                const end = e.end ? minutesOf(e.end) : start + 30
+                const live = clock >= start && clock < end
+                const done = Boolean(
+                  state.tasks.find((t) => (t.eventId === e.id || (e.googleId && t.googleId === e.googleId)) && t.completed),
+                )
+                return (
+                  <li key={e.id} className={done ? 'is-done' : live ? 'is-now' : ''}>
+                    <span className="today-time">{formatTime(e.start!)}</span>
+                    <span className="exec-mark">{done ? '✓' : live ? '★' : '○'}</span>
+                    <span>{e.title}</span>
+                  </li>
+                )
+              })}
+          </ol>
+        )}
+      </section>
+
+      <section className="board-moves hud-frame">
+        <p className="board-label">Three moves</p>
+        <ol className="move-list">
+          {plan.moves.map((m, i) => (
+            <li key={m.id} className={m.done ? 'is-done' : openMove?.id === m.id ? 'is-now' : ''}>
+              <Check on={m.done} onClick={() => (m.done ? patchMove(m.id, { done: false }) : finishMove(m))} label={m.title} />
+              <button type="button" className="move-title" onClick={() => !m.done && patchMove(m.id, { done: false })}>
+                <span className="move-n">{i + 1}</span>
+                {m.title}
+              </button>
+            </li>
+          ))}
+        </ol>
+        {plan.moves.length < MAX_MOVES && !closed ? (
+          <p className="muted">
+            {plan.moves.length}/3.{' '}
+            <button className="btn-ghost" type="button" onClick={fillSuggested}>
+              Pull from critical path
+            </button>
+          </p>
+        ) : null}
+        {leftover.length ? (
+          <div className="yesterday-roll">
+            <p className="board-label">Unfinished yesterday</p>
+            {leftover.slice(0, 5).map((t) => (
+              <button key={t.id} className="board-line" type="button" onClick={() => promote(t)}>
+                {t.title} — add to today’s three
+              </button>
+            ))}
+          </div>
+        ) : null}
       </section>
 
       <aside className="board-command">
         <section className="hud-frame">
-          <p className="board-label warn">Needs attention</p>
-          <p className="board-attn">
-            {overdue} overdue · {decisions.length} decisions · {blocked.length} blocked
-            {attn.length ? ` · ${attn.length} project exceptions` : ''}
-          </p>
-          {attn.slice(0, 3).map((a) => (
-            <button key={a.id} className="board-line" onClick={() => { location.hash = `#/projects/${a.projectId}` }}>
-              {a.title} — {a.detail}
-            </button>
-          ))}
+          <p className="board-label warn">Constraint</p>
+          {attn.length === 0 && waiting.length === 0 ? (
+            <p className="today-empty">No bottleneck on the board.</p>
+          ) : (
+            <>
+              {attn.map((a) => (
+                <button key={a.id} className="board-line" onClick={() => { location.hash = `#/projects/${a.projectId}` }}>
+                  {a.title} — {a.detail}
+                </button>
+              ))}
+              {waiting.map((t) => (
+                <button
+                  key={t.id}
+                  className="board-wait"
+                  onClick={() => {
+                    if (t.projectId) location.hash = `#/projects/${t.projectId}`
+                  }}
+                >
+                  <span>{t.person}</span>
+                  <span className="muted">{t.title}</span>
+                  <span
+                    className="chip"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      if (t.kind === 'wait') resolveWaiting(t.id)
+                      else updateTask(t.id, { waitingOn: undefined, blocked: false })
+                    }}
+                  >
+                    Received
+                  </span>
+                </button>
+              ))}
+            </>
+          )}
         </section>
+
         <section className="hud-frame">
-          <p className="board-label">Decisions</p>
+          <p className="board-label">Decisions // few, high quality</p>
           {decisions.length === 0 ? (
             <p className="today-empty">None open.</p>
           ) : (
-            decisions.slice(0, 5).map((t) => (
+            decisions.map((t) => (
               <button
                 key={t.id}
                 className="board-line"
@@ -221,6 +392,7 @@ export function Today({ go }: { go: (r: Route) => void }) {
                   else go('tasks')
                 }}
               >
+                {'door' in t && t.door === 'one' ? 'Type 1 · ' : 'Type 2 · '}
                 {t.title}
                 {'status' in t && t.status === 'pending' ? (
                   <span
@@ -237,145 +409,89 @@ export function Today({ go }: { go: (r: Route) => void }) {
             ))
           )}
         </section>
-        <section className="hud-frame">
-          <p className="board-label">Waiting on</p>
-          {waiting.length === 0 ? (
-            <p className="today-empty">Clear.</p>
+
+        <section className="hud-frame board-sepho">
+          <p className="board-label">Shutdown</p>
+          {closed ? (
+            <p className="board-brief">Day closed. Tomorrow already has the leftover moves. Protect the evening.</p>
           ) : (
-            waiting.slice(0, 5).map((t) => (
-              <button
-                key={t.id}
-                className="board-wait"
-                onClick={() => {
-                  if (t.projectId) location.hash = `#/projects/${t.projectId}`
-                }}
-              >
-                <span>{t.person}</span>
-                <span className="muted">{t.title}</span>
-                {t.kind === 'wait' ? (
-                  <span
-                    className="chip"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      resolveWaiting(t.id)
-                    }}
-                  >
-                    Received
-                  </span>
-                ) : null}
+            <>
+              <p className="board-brief">
+                Close the loops. Leftover moves roll to tomorrow. Then stop.
+              </p>
+              <button className="btn" type="button" onClick={shutdown}>
+                Shutdown complete
               </button>
-            ))
+            </>
           )}
         </section>
-        <section className="hud-frame board-sepho">
-          <p className="board-label">Sepho // Command</p>
-          <p className="board-brief">{sephoLine}</p>
-          <div className="row">
-            <button
-              className="btn"
-              onClick={() => {
-                if (nowRow?.taskId) timer.setTaskId(nowRow.taskId)
-                timer.start()
-                go('focus')
-              }}
-            >
-              Accept
+
+        {weekClose ? (
+          <section className="hud-frame">
+            <p className="board-label">Weekly close</p>
+            <p className="board-attn">
+              {weekFocus} focused minutes · {state.projects.filter((p) => p.state === 'active').length} active projects · {inbox.length}{' '}
+              inbox
+            </p>
+            <button className="btn-ghost" type="button" onClick={() => go('goals')}>
+              Review north star
             </button>
-            <button
-              className="btn-ghost"
-              onClick={() => {
-                stashCalGap({
-                  date: today,
-                  start: hhmmFromMinutes(roundDown5(clock)),
-                  end: nextTimed?.start,
-                })
-                go('calendar')
-              }}
-            >
-              Adjust
+            <button className="btn-ghost" type="button" onClick={() => go('projects')}>
+              Review working on
             </button>
-          </div>
+          </section>
+        ) : null}
+
+        <section className="hud-frame">
+          <p className="board-label">Morning launch</p>
+          <MorningRoutine date={today} compact />
         </section>
       </aside>
 
-      <section className="board-now hud-frame">
-        <p className="board-label">Now</p>
-        {nowShow ? (
-          <>
-            {nowProject ? <p className="kicker">{nowProject}</p> : null}
-            {nowShow.taskId ? (
-              <GoalContext taskId={nowShow.taskId} />
-            ) : null}
-            <p className="now-star">★ {nowShow.title}</p>
-            {nowPick?.label ? <p className="muted">{nowPick.label}</p> : null}
-            <p className="now-clock">{formatRemain(timer.remaining)}</p>
-            <div className="row">
-              <button
-                className="btn"
-                onClick={() => {
-                  if (nowShow.taskId) timer.setTaskId(nowShow.taskId)
-                  timer.running ? timer.pause() : timer.start()
-                }}
-              >
-                {timer.running ? 'Pause' : 'Enter focus'}
-              </button>
-              <button
-                className="btn-ghost"
-                onClick={() => nowShow.taskId && setCont(nowShow.taskId)}
-                disabled={!nowShow.taskId}
-              >
-                Done
-              </button>
-              <button
-                className="btn-ghost"
-                onClick={() => markNow({ blocked: true })}
-                disabled={!nowShow.taskId}
-              >
-                Blocked
+      <section className="board-inbox hud-frame">
+        <p className="board-label">Inbox // capture, don’t schedule</p>
+        {inbox.length === 0 ? (
+          <p className="today-empty">Clear. New stuff lands here, not on the day.</p>
+        ) : (
+          inbox.slice(0, 8).map((t) => (
+            <div key={t.id} className="inbox-row">
+              <span>{t.title}</span>
+              <button className="btn-ghost" type="button" onClick={() => promote(t)} disabled={plan.moves.length >= MAX_MOVES}>
+                Make a move
               </button>
             </div>
-          </>
-        ) : (
-          <p className="today-empty">No active objective. Queue one below.</p>
+          ))
         )}
       </section>
 
-      <div className="board-queues">
-      {state.tasks.filter((t) => !t.completed && t.due === yesterday).length ? (
-        <section className="board-queue hud-frame">
-          <p className="board-label">Close yesterday</p>
-          <ul className="today-rituals">
-            {sortTasksChronological(state.tasks.filter((t) => !t.completed && t.due === yesterday)).map((t) => (
-                <li key={t.id}>
-                  <Check on={false} onClick={() => toggleTask(t.id)} label={t.title} />
-                  <span>{t.title}</span>
-                </li>
-              ))}
-          </ul>
-        </section>
-      ) : null}
-
-      <section className="board-queue hud-frame">
-        <p className="board-label">Execution queue</p>
-        <ol className="exec-queue">
-          {queue.length === 0 ? (
-            <li className="today-empty">Nothing scheduled today.</li>
-          ) : (
-            queue.map((row) => {
-              const current = nowShow?.id === row.id
-              const mark = row.done ? '✓' : row.blocked ? '●' : current ? '★' : '○'
-              return (
-                <li key={row.id} className={row.done ? 'is-done' : current ? 'is-now' : ''}>
-                  <span className="today-time">{row.time ? formatTime(row.time) : '—'}</span>
-                  <span className="exec-mark">{mark}</span>
-                  <span>{row.title}</span>
-                </li>
-              )
-            })
-          )}
-        </ol>
+      <section className="board-capture hud-frame">
+        <p className="board-label">Quick capture</p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            capture()
+          }}
+        >
+          <input className="input" value={quick} onChange={(e) => setQuick(e.target.value)} placeholder="> Out of your head…" />
+        </form>
+        <div className="row capture-kinds">
+          {(['inbox', 'move', 'decision', 'wait'] as CaptureKind[]).map((k) => (
+            <button key={k} className="chip" data-on={kind === k} onClick={() => setKind(k)}>
+              {k}
+            </button>
+          ))}
+        </div>
+        {kind === 'decision' ? (
+          <div className="row">
+            <button className="chip" data-on={door === 'two'} onClick={() => setDoor('two')}>
+              Type 2 reversible
+            </button>
+            <button className="chip" data-on={door === 'one'} onClick={() => setDoor('one')}>
+              Type 1 irreversible
+            </button>
+          </div>
+        ) : null}
       </section>
-      </div>
 
       <section className="board-systems hud-frame">
         <button className="board-label as-btn" onClick={() => go('habits')}>
@@ -395,29 +511,6 @@ export function Today({ go }: { go: (r: Route) => void }) {
         </ul>
       </section>
 
-      <section className="board-capture hud-frame">
-        <p className="board-label">Quick capture</p>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            capture()
-          }}
-        >
-          <input
-            className="input"
-            value={quick}
-            onChange={(e) => setQuick(e.target.value)}
-            placeholder="> Type anything…"
-          />
-        </form>
-        <div className="row capture-kinds">
-          {(['task', 'note', 'event', 'delegate', 'decision'] as CaptureKind[]).map((k) => (
-            <button key={k} className="chip" data-on={kind === k} onClick={() => setKind(k)}>
-              {k}
-            </button>
-          ))}
-        </div>
-      </section>
       {cont && state.tasks.find((t) => t.id === cont) ? (
         <Continuance task={state.tasks.find((t) => t.id === cont)!} onClose={() => setCont(null)} />
       ) : null}

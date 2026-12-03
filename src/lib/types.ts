@@ -44,6 +44,7 @@ export interface Task {
   blocked?: boolean
   waitingOn?: string
   decision?: boolean
+  door?: DoorKind
   projectId?: string
   milestoneId?: string
   workstreamId?: string
@@ -235,6 +236,22 @@ export interface JournalEntry {
   morningChecks: [boolean, boolean, boolean]
 }
 
+export type DoorKind = 'one' | 'two'
+
+export interface DayMove {
+  id: string
+  title: string
+  taskId?: string
+  done: boolean
+}
+
+export interface DayPlan {
+  date: string
+  mission: string
+  moves: DayMove[]
+  shutdownAt?: string
+}
+
 export interface FocusSession {
   id: string
   mode: TimerMode
@@ -392,6 +409,7 @@ export interface State {
   notes: Note[]
   goals: Goal[]
   journal: JournalEntry[]
+  dayPlans: DayPlan[]
   sessions: FocusSession[]
   settings: Settings
   projects: Project[]
