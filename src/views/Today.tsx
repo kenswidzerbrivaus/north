@@ -41,6 +41,15 @@ function nowMinutes() {
   return n.getHours() * 60 + n.getMinutes()
 }
 
+function blockRemain(endMin: number, clockMin: number) {
+  const left = Math.max(0, endMin - clockMin)
+  const h = Math.floor(left / 60)
+  const m = left % 60
+  if (h <= 0 && m <= 0) return 'Ending'
+  if (h <= 0) return `${m}m left in this block`
+  return `${h}h ${m}m left in this block`
+}
+
 export function Today({ go }: { go: (r: Route) => void }) {
   const { state, updateTask, setHabitCount, addTask, resolveDecision, resolveWaiting, upsertDayPlan, upsertJournal } =
     useStore()
@@ -204,21 +213,20 @@ export function Today({ go }: { go: (r: Route) => void }) {
         {highIq && !closed ? (
           <p className="board-iq">High-IQ window. Mission, type-1 decisions, and the first move — before lunch.</p>
         ) : null}
+        <label className="board-mission-line">
+          <span className="board-label">Mission</span>
+          {closed ? (
+            <p className="now-star">{plan.mission || 'Day closed.'}</p>
+          ) : (
+            <input
+              className="input"
+              value={plan.mission}
+              onChange={(e) => savePlan({ mission: e.target.value })}
+              placeholder="If this day works, what is true tonight?"
+            />
+          )}
+        </label>
       </header>
-
-      <section className="board-mission hud-frame">
-        <p className="board-label">Mission // one outcome</p>
-        {closed ? (
-          <p className="now-star">{plan.mission || 'Day closed.'}</p>
-        ) : (
-          <input
-            className="input"
-            value={plan.mission}
-            onChange={(e) => savePlan({ mission: e.target.value })}
-            placeholder="If this day works, what is true tonight?"
-          />
-        )}
-      </section>
 
       <section className="board-now hud-frame">
         <p className="board-label">{liveBlock ? 'Now // on the clock' : 'Now // first open move'}</p>
@@ -232,7 +240,11 @@ export function Today({ go }: { go: (r: Route) => void }) {
                 {liveBlock.end ? `–${formatTime(liveBlock.end)}` : ''}
               </p>
             ) : null}
-            <p className="now-clock">{formatRemain(timer.remaining)}</p>
+            {liveBlock?.end ? (
+              <p className="now-clock">{blockRemain(minutesOf(liveBlock.end), clock)}</p>
+            ) : timer.running ? (
+              <p className="now-clock">{formatRemain(timer.remaining)}</p>
+            ) : null}
             <div className="row">
               <button
                 className="btn"
@@ -310,6 +322,7 @@ export function Today({ go }: { go: (r: Route) => void }) {
         )}
       </section>
 
+      <div className="board-stack">
       <section className="board-moves hud-frame">
         <p className="board-label">Three moves</p>
         <ol className="move-list">
@@ -342,6 +355,66 @@ export function Today({ go }: { go: (r: Route) => void }) {
           </div>
         ) : null}
       </section>
+
+      <section className="board-intake hud-frame">
+        <p className="board-label">Inbox</p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            capture()
+          }}
+        >
+          <input className="input" value={quick} onChange={(e) => setQuick(e.target.value)} placeholder="Out of your head — Enter to capture" />
+        </form>
+        <div className="row capture-kinds">
+          {(['inbox', 'move', 'decision', 'wait'] as CaptureKind[]).map((k) => (
+            <button key={k} className="chip" data-on={kind === k} onClick={() => setKind(k)}>
+              {k}
+            </button>
+          ))}
+        </div>
+        {kind === 'decision' ? (
+          <div className="row">
+            <button className="chip" data-on={door === 'two'} onClick={() => setDoor('two')}>
+              Type 2 reversible
+            </button>
+            <button className="chip" data-on={door === 'one'} onClick={() => setDoor('one')}>
+              Type 1 irreversible
+            </button>
+          </div>
+        ) : null}
+        {inbox.length === 0 ? (
+          <p className="today-empty">Clear. New stuff lands here, not on the calendar.</p>
+        ) : (
+          inbox.slice(0, 8).map((t) => (
+            <div key={t.id} className="inbox-row">
+              <span>{t.title}</span>
+              <button className="btn-ghost" type="button" onClick={() => promote(t)} disabled={plan.moves.length >= MAX_MOVES}>
+                Make a move
+              </button>
+            </div>
+          ))
+        )}
+      </section>
+
+      <section className="board-systems hud-frame">
+        <button className="board-label as-btn" onClick={() => go('habits')}>
+          Daily systems
+        </button>
+        <ul className="today-rituals">
+          {habits.map((h) => {
+            const on = habitDone(h, state.habitLogs, today)
+            return (
+              <li key={h.id}>
+                <Check on={on} onClick={() => setHabitCount(h.id, today, on ? 0 : h.target)} label={h.name} />
+                <span className={on ? 'muted' : undefined}>{h.name}</span>
+              </li>
+            )
+          })}
+          {habits.length === 0 ? <li className="today-empty">No systems scheduled.</li> : null}
+        </ul>
+      </section>
+      </div>
 
       <aside className="board-command">
         <section className="hud-frame">
@@ -422,7 +495,7 @@ export function Today({ go }: { go: (r: Route) => void }) {
               <p className="board-brief">
                 Close the loops. Leftover moves roll to tomorrow. Then stop.
               </p>
-              <button className="btn" type="button" onClick={shutdown}>
+              <button className="btn-ghost" type="button" onClick={shutdown}>
                 Shutdown complete
               </button>
             </>
@@ -450,69 +523,6 @@ export function Today({ go }: { go: (r: Route) => void }) {
           <MorningRoutine date={today} compact />
         </section>
       </aside>
-
-      <section className="board-inbox hud-frame">
-        <p className="board-label">Inbox // capture, don’t schedule</p>
-        {inbox.length === 0 ? (
-          <p className="today-empty">Clear. New stuff lands here, not on the day.</p>
-        ) : (
-          inbox.slice(0, 8).map((t) => (
-            <div key={t.id} className="inbox-row">
-              <span>{t.title}</span>
-              <button className="btn-ghost" type="button" onClick={() => promote(t)} disabled={plan.moves.length >= MAX_MOVES}>
-                Make a move
-              </button>
-            </div>
-          ))
-        )}
-      </section>
-
-      <section className="board-capture hud-frame">
-        <p className="board-label">Quick capture</p>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            capture()
-          }}
-        >
-          <input className="input" value={quick} onChange={(e) => setQuick(e.target.value)} placeholder="> Out of your head…" />
-        </form>
-        <div className="row capture-kinds">
-          {(['inbox', 'move', 'decision', 'wait'] as CaptureKind[]).map((k) => (
-            <button key={k} className="chip" data-on={kind === k} onClick={() => setKind(k)}>
-              {k}
-            </button>
-          ))}
-        </div>
-        {kind === 'decision' ? (
-          <div className="row">
-            <button className="chip" data-on={door === 'two'} onClick={() => setDoor('two')}>
-              Type 2 reversible
-            </button>
-            <button className="chip" data-on={door === 'one'} onClick={() => setDoor('one')}>
-              Type 1 irreversible
-            </button>
-          </div>
-        ) : null}
-      </section>
-
-      <section className="board-systems hud-frame">
-        <button className="board-label as-btn" onClick={() => go('habits')}>
-          Daily systems
-        </button>
-        <ul className="today-rituals">
-          {habits.map((h) => {
-            const on = habitDone(h, state.habitLogs, today)
-            return (
-              <li key={h.id}>
-                <Check on={on} onClick={() => setHabitCount(h.id, today, on ? 0 : h.target)} label={h.name} />
-                <span className={on ? 'muted' : undefined}>{h.name}</span>
-              </li>
-            )
-          })}
-          {habits.length === 0 ? <li className="today-empty">No systems scheduled.</li> : null}
-        </ul>
-      </section>
 
       {cont && state.tasks.find((t) => t.id === cont) ? (
         <Continuance task={state.tasks.find((t) => t.id === cont)!} onClose={() => setCont(null)} />

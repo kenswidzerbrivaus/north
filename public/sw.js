@@ -1,4 +1,4 @@
-const CACHE = 'sepho-app-v47'
+const CACHE = 'sepho-app-v48'
 
 self.addEventListener('install', (event) => {
   self.skipWaiting()

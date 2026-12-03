@@ -43,7 +43,7 @@ export function Settings() {
           <p className="kicker">iPhone</p>
           <h2>Add to Home Screen</h2>
           {installed ? (
-            <p className="muted">This window is already the Home Screen app. Look for the cyan star on the dock.</p>
+            <p className="muted">This window is already the Home Screen app. Open it from the Sepho icon on the Home Screen.</p>
           ) : (
             <p className="muted">
               Apple does not put Add to Home Screen inside Sepho. Use Safari’s Share menu. Chrome and in-app browsers will not show it.
@@ -375,9 +375,17 @@ export function Settings() {
           </button>
         </section>
 
+        <section className="card stack">
+          <h2>How to run the day</h2>
+          <p className="muted">Command Day operator tutorial. Read once, then run the loop.</p>
+          <a className="btn" href="/sepho-command-day.pdf" target="_blank" rel="noreferrer">
+            Download tutorial PDF
+          </a>
+        </section>
+
         <section className="card">
           <h2>Shortcuts</h2>
-          <p className="muted">⌘K command palette</p>
+          <p className="muted">Cmd-K or / command search</p>
           <p className="muted">1–9 jump between sections</p>
           <p className="muted">N new item on the current page</p>
           <p className="muted">Space start or pause the timer (when not typing)</p>
